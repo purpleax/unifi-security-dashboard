@@ -1,0 +1,53 @@
+import { StrictMode, useCallback, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Connections } from './Connections';
+import { LiveMap } from './Globe';
+import { ago, type Filters, useData } from './lib';
+import { Devices, Dns, Log, Overview, Security } from './pages';
+import './styles.css';
+
+const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['devices', 'Devices'], ['security', 'Security'], ['log', 'Log']] as const;
+const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
+function read() {
+  const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
+  return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '' };
+}
+
+function App() {
+  const [view, setView] = useState(read);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const f = () => setView(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const go = useCallback((change: Partial<Filters & { page: string }>) => {
+    const v = { ...read(), ...change };
+    location.hash = `${v.page}?${new URLSearchParams({ range: v.range, ...(v.device && { device: v.device }) })}`;
+  }, []);
+  const { data: status, error } = useData('/api/status', { v: String(tick) }, 10_000);
+  const dismiss = async (id?: string) => { await fetch(`/api/dismiss${id ? `?id=${encodeURIComponent(id)}` : ''}`, { method: 'POST', headers: { 'X-Dashboard': '1' } }); setTick((t) => t + 1); };
+  const filters = { range: view.range, device: view.device };
+  const failing = Object.entries(status?.sources ?? {}).filter(([, s]: any) => !s.ok) as [string, any][];
+  return <>
+    <header className="top"><h1>Network security</h1>
+      <nav>{PAGES.map(([k, l]) => <a key={k} href={`#${k}`} aria-current={view.page === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go({ page: k }); }}>{l}{k === 'overview' && status?.alerts.length > 0 && <span className="badge">{status.alerts.length}</span>}</a>)}</nav>
+      <div className="controls">
+        <select aria-label="Device" value={view.device} onChange={(e) => go({ device: e.target.value })}><option value="">All devices</option>
+          {view.device && !status?.devices.some((d: any) => d.id === view.device) && <option value={view.device}>{view.device}</option>}
+          {status?.devices.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        {view.page !== 'live' && <select aria-label="Period" value={view.range} onChange={(e) => go({ range: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+      </div></header>
+    <main>
+      {error && <p className="notice bad">The dashboard server isn't answering: {error}</p>}
+      {status?.backfilling && <p className="notice">Loading earlier history from the gateway. Totals will keep rising until it finishes.</p>}
+      {failing.map(([name, s]) => <p key={name} className="notice bad">Can't read {name} from the gateway: {s.error}. {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
+      <div className="grid">
+        {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} />}
+        {view.page === 'live' && <LiveMap filters={filters} />}
+        {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
+        {view.page === 'dns' && <Dns filters={filters} />}
+        {view.page === 'devices' && <Devices filters={filters} open={(device) => go({ page: 'connections', device })} />}
+        {view.page === 'security' && <Security filters={filters} />}
+        {view.page === 'log' && <Log filters={filters} />}
+      </div>
+    </main>
+  </>;
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

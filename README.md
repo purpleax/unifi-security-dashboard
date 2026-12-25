@@ -1,0 +1,45 @@
+# UniFi security dashboard
+
+A self-hosted dashboard showing what the devices on a UniFi network connect to, and what the gateway blocks. Built for a Cloud Gateway Fiber running UniFi Network 11.1.
+
+- **Live map:** a globe of connections from your devices to outside addresses, a few seconds behind real time
+- **Connections:** device-to-destination map by site, DNS name, IP address, country or app, plus first-time destinations
+- **DNS:** which DNS servers each device asks, including those that bypass the gateway
+- **Security:** blocked traffic, intrusion prevention matches, and alerts for new devices and internet drops
+- **Log:** a searchable history, kept for a year by default
+
+It only reads from the gateway and never changes a setting.
+
+## Run it
+
+You need an API key from the gateway: **Network → Settings → Control Plane → Integrations**.
+
+```bash
+cp .env.example .env   # then fill it in
+docker compose up -d --build
+```
+
+Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PASSWORD`. The page is plain HTTP, so keep it on a trusted network or put it behind an HTTPS reverse proxy. Don't expose it to the internet.
+
+## Good to know
+
+- Flow, history and event data come from UniFi's undocumented API, so a gateway update could break them. The dashboard says which source stopped working. `npm run probe` checks each one and saves only field names, counts and fixed labels.
+- The gateway reports a connection once it ends, so long ones appear late.
+- It gives a country for each address, not a city.
+- Many connections have no DNS name. Names marked "likely" come from another connection to the same address.
+- Traffic between devices on the same network usually stays on the switch, out of the gateway's sight.
+- The gateway's certificate is remembered on first use. If it changes, collection stops until you delete `gateway-cert` from the data volume.
+
+## Develop
+
+Needs Node 24 or later.
+
+```bash
+npm install
+npm run build && npm start   # http://127.0.0.1:8080
+npm test && npm run typecheck
+```
+
+`npm run dev` serves the pages with live reload while `npm start` runs.
+
+Country positions come from [world-countries](https://github.com/mledoze/countries) (ODbL) and map outlines from [world-atlas](https://github.com/topojson/world-atlas) (Natural Earth).

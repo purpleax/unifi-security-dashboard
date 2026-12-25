@@ -1,0 +1,9 @@
+.env
+*.env
+!.env.example
+data/
+dist/
+node_modules/
+probe/report.json
+.DS_Store
+.claude/

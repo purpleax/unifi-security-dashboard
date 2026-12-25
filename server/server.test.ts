@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { api, BadRequest, RANGES } from './api.ts';
+import { liveSince, publish, saveDevices, saveWan } from './collector.ts';
+import { openDb, saveFlows } from './db.ts';
+import { fillTemplate, siteOf, toRow } from './flow.ts';
+
+const NOW = 1_800_000_000_000, H = 3_600_000;
+const laptop = { ip: '192.168.1.20', mac: 'aa', client_name: 'Laptop', network_name: 'LAN', port: 5000 };
+const raw = (o: any = {}) => ({
+  id: 'x', time: NOW - 1000, action: 'allowed', direction: 'outgoing', risk: 'low', protocol: 'TCP', count: 1, service: 'OTHER',
+  traffic_data: { bytes_total: 100 }, policies: [], ...o,
+  source: { ...laptop, ...o.source }, destination: { ip: '93.184.216.34', port: 443, region: 'US', domains: [], ...o.destination },
+});
+const get = (db: any, path: string, q = '') => api(db, path, new URLSearchParams(q), NOW) as any;
+
+test('groups domains by site', () => {
+  assert.equal(siteOf('a.b.example.com'), 'example.com');
+  assert.equal(siteOf('www.bbc.co.uk'), 'bbc.co.uk');
+  assert.equal(siteOf('t.co'), 't.co');
+});
+
+test('sees flows from the local device side', () => {
+  assert.equal(toRow(raw())!.kind, 'external');
+  const inbound = toRow(raw({ direction: 'incoming', action: 'blocked', source: { ip: '8.8.4.4', mac: undefined, client_name: undefined, region: 'RU' }, destination: { ...laptop, port: 22, region: undefined } }))!;
+  assert.deepEqual([inbound.device, inbound.remote_ip, inbound.country, inbound.port, inbound.direction], ['aa', '8.8.4.4', 'RU', 22, 'incoming']);
+  assert.equal(toRow(raw({ destination: { ip: '192.168.1.1', device_name: 'GW' } }))!.kind, 'gateway');
+  assert.equal(toRow(raw({ destination: { ip: '192.168.2.9' } }))!.kind, 'local');
+  assert.equal(toRow(raw({ destination: { ip: '239.255.255.250' } }))!.kind, 'multicast');
+});
+
+test('leaves out UniFi equipment, except blocked attempts', () => {
+  assert.equal(toRow(raw({ source: { device_name: 'GW' } })), null);
+  assert.ok(toRow(raw({ action: 'blocked', source: { device_name: 'GW' } })));
+  assert.equal(toRow({}), null);
+});
+
+test('names an address from an earlier flow and marks it as inferred', () => {
+  const db = openDb(':memory:');
+  saveFlows(db, [toRow(raw({ id: '1', destination: { domains: ['api.example.com'] } }))!, toRow(raw({ id: '2', source: { mac: 'bb', client_name: 'TV' } }))!]);
+  const { links } = get(db, '/api/map');
+  assert.deepEqual(links.map((l: any) => [l.name, l.dest, l.inferred]).sort(), [['Laptop', 'example.com', 0], ['TV', 'example.com', 1]]);
+  assert.equal(get(db, '/api/map', 'group=ip&device=bb').links.length, 1);
+  assert.equal(get(db, '/api/destination', 'dest=example.com').devices.length, 2);
+});
+
+test('saving a flow twice does not double count it', () => {
+  const db = openDb(':memory:');
+  const row = toRow(raw())!;
+  saveFlows(db, [row]); saveFlows(db, [{ ...row, bytes: 150 }]);
+  assert.equal(get(db, '/api/overview').totals.connections, 1);
+  assert.equal(get(db, '/api/flows').rows[0].bytes, 150);
+});
+
+test('only calls a destination new once the device has a day of history', () => {
+  const db = openDb(':memory:');
+  const at = (id: string, ago: number, ip: string) => toRow(raw({ id, time: NOW - ago, destination: { ip } }))!;
+  saveFlows(db, [at('1', 48 * H, '1.1.1.1'), at('2', 47 * H, '2.2.2.2'), at('3', H, '3.3.3.3')]);
+  assert.deepEqual(get(db, '/api/new', 'range=7d').rows.map((r: any) => r.dest), ['3.3.3.3']);
+});
+
+test('DNS view covers outside servers and the gateway', () => {
+  const db = openDb(':memory:');
+  saveFlows(db, [toRow(raw({ id: '1', destination: { ip: '8.8.8.8', port: 53 } }))!, toRow(raw({ id: '2', destination: { ip: '192.168.1.1', device_name: 'GW', port: 53 } }))!, toRow(raw({ id: '3' }))!]);
+  assert.deepEqual(get(db, '/api/dns').rows.map((r: any) => r.kind).sort(), ['external', 'gateway']);
+});
+
+test('does not learn misleading names for public DNS servers', () => {
+  const db = openDb(':memory:');
+  saveFlows(db, [toRow(raw({ id: '1', destination: { ip: '8.8.8.8', domains: ['ping.example.com'] } }))!, toRow(raw({ id: '2', destination: { ip: '8.8.8.8', port: 53 } }))!]);
+  const [row] = get(db, '/api/dns').rows;
+  assert.deepEqual([row.provider, row.domain], ['Google DNS', null]);
+});
+
+test('search treats wildcards as text, and bad filters are refused', () => {
+  const db = openDb(':memory:');
+  saveFlows(db, [toRow(raw())!]);
+  assert.equal(get(db, '/api/flows', 'q=lap').rows.length, 1);
+  assert.equal(get(db, '/api/flows', 'q=%25').rows.length, 0);
+  assert.equal(get(db, '/api/flows', "q=' OR 1=1 --").rows.length, 0);
+  assert.throws(() => get(db, '/api/flows', 'range=9y'), BadRequest);
+  assert.throws(() => get(db, '/api/map', 'group=constructor'), BadRequest);
+});
+
+test('every endpoint works on an empty database, for every range', () => {
+  const db = openDb(':memory:');
+  for (const p of ['status', 'overview', 'map', 'destination', 'dns', 'new', 'devices', 'security', 'flows'])
+    for (const r of Object.keys(RANGES)) assert.ok(get(db, `/api/${p}`, `range=${r}&device=aa`));
+  assert.equal(get(db, '/api/nope'), undefined);
+});
+
+test('alerts on new devices, but not on the first load', () => {
+  const db = openDb(':memory:');
+  saveDevices(db, [{ mac: 'aa', name: 'Laptop' }, { mac: 'u', unifi_device: true }], [], NOW);
+  assert.equal(get(db, '/api/status').alerts.length, 0);
+  saveDevices(db, [{ mac: 'bb', name: 'Phone' }], [{ mac: 'aa', name: 'Laptop' }], NOW);
+  assert.deepEqual(get(db, '/api/status').alerts.map((a: any) => a.title), ['New device: Phone']);
+  assert.deepEqual(get(db, '/api/devices').rows.map((d: any) => [d.name, d.online]), [['Phone', 1], ['Laptop', 0]]);
+});
+
+test('alerts when the internet drops and returns, not when the gateway is briefly unreachable', () => {
+  const db = openDb(':memory:');
+  ['ok', 'unreachable', 'ok', 'error', 'error', 'ok'].forEach((s, i) => saveWan(db, NOW + i, s, null, null, null));
+  assert.deepEqual(get(db, '/api/status').alerts.map((a: any) => a.title), ['Internet is back', 'Internet problem']);
+});
+
+test('fills event templates', () => {
+  assert.equal(fillTemplate('From {SRC_IP} {X}', { SRC_IP: { name: '1.2.3.4' } }), 'From 1.2.3.4 X');
+});
+
+test('live feed only sends connections the page has not had yet', () => {
+  const db = openDb(':memory:');
+  const rows = [toRow(raw({ id: '1' }))!, toRow(raw({ id: '2', destination: { ip: '192.168.1.1', device_name: 'GW' } }))!];
+  publish(saveFlows(db, rows)); publish(saveFlows(db, rows));
+  const { seq, rows: got } = liveSince(0);
+  assert.equal(got.length, 1);
+  assert.equal(liveSince(seq).rows.length, 0);
+  assert.equal(liveSince(seq + 50).rows.length, 1, 'a restarted server starts again from the beginning');
+});

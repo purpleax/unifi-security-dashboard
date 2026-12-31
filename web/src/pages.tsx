@@ -6,8 +6,8 @@ import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 export function Overview({ filters, status, dismiss, expected, open, show }: { show: Show; filters: Filters; status: any; dismiss: (id?: string) => void; expected: (alert: any) => void; open: (device: string) => void }) {
   const state = useData('/api/overview', params(filters));
   const wan = status?.wan;
-  // Threat alerts cover one hour, and are named after the rule that matched.
-  const showThreat = (a: any) => show({ device: a.device ?? '', range: Date.now() - a.time < 29 * 86_400_000 ? '30d' : '1y', action: a.title.startsWith('Blocked') ? 'blocked' : 'allowed', q: a.title.slice(a.title.indexOf(': ') + 2), at: String((Math.floor(a.time / 3_600_000) + 1) * 3_600_000) });
+  // Named after the rule that matched. Blocked ones cover every attempt, allowed ones a single hour.
+  const showThreat = (a: any) => show({ device: a.device ?? '', range: Date.now() - a.time < 29 * 86_400_000 ? '30d' : '1y', action: a.title.startsWith('Blocked') ? 'blocked' : 'allowed', q: a.title.slice(a.title.indexOf(': ') + 2), ...(a.title.startsWith('Blocked') ? {} : { at: String((Math.floor(a.time / 3_600_000) + 1) * 3_600_000) }) });
   const internet = !wan ? 'Checking…' : wan.status === 'ok' ? 'Online' : wan.status === 'unreachable' ? 'Gateway not answering' : 'Problem';
   return <State state={state}>{(d) => <>
     <div className="tiles">

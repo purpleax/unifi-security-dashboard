@@ -29,7 +29,7 @@ export function openDb(dir: string) {
       mac TEXT PRIMARY KEY, name TEXT, ip TEXT, network TEXT, vendor TEXT, first_seen INTEGER, last_seen INTEGER, online INTEGER);
     CREATE TABLE IF NOT EXISTS wan (time INTEGER PRIMARY KEY, status TEXT, latency REAL, availability REAL, isp TEXT);
     CREATE TABLE IF NOT EXISTS alerts (
-      id TEXT PRIMARY KEY, time INTEGER, kind TEXT, severity TEXT, title TEXT, detail TEXT, dismissed INTEGER DEFAULT 0,
+      id TEXT PRIMARY KEY, time INTEGER, kind TEXT, severity TEXT, title TEXT, detail TEXT, dismissed INTEGER DEFAULT 0, -- when, or 0
       device TEXT, signals TEXT);
     -- Behaviour the user has said is normal for a device.
     CREATE TABLE IF NOT EXISTS expected (device TEXT, key TEXT, value REAL, added INTEGER, PRIMARY KEY (device, key)) WITHOUT ROWID;

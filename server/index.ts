@@ -7,9 +7,11 @@ import { changed, expect, setAlerts, unexpect, validKey } from './behaviour.ts';
 import { startCollector } from './collector.ts';
 import { openDb } from './db.ts';
 import { dataDir, requireConfig } from './gateway.ts';
+import { dismiss, foldOldAlerts } from './threats.ts';
 
 requireConfig();
 const db = openDb(dataDir);
+foldOldAlerts(db);
 const dist = join(import.meta.dirname, '..', 'dist');
 const password = process.env.DASHBOARD_PASSWORD ?? '';
 const port = Number(process.env.PORT) || 8080;
@@ -45,9 +47,7 @@ const server = createServer(async (req, res) => {
     // A custom header can't be sent by another website without permission.
     if (req.method === 'POST' && !req.headers['x-dashboard']) return json(403, { error: 'Not allowed' });
     if (req.method === 'POST' && url.pathname === '/api/dismiss') {
-      const id = url.searchParams.get('id');
-      if (id) db.prepare('UPDATE alerts SET dismissed = 1 WHERE id = ?').run(id);
-      else db.exec('UPDATE alerts SET dismissed = 1');
+      dismiss(db, url.searchParams.get('id'));
       return json(200, { ok: true });
     }
     if (req.method === 'POST' && (url.pathname === '/api/expect' || url.pathname === '/api/unexpect')) {

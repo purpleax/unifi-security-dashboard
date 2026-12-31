@@ -3,6 +3,7 @@ import { call, CertificateChanged } from './gateway.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { checkDns, chosenDns } from './dns.ts';
+import { threatAlerts } from './threats.ts';
 import { waysIn } from './inbound.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
@@ -80,16 +81,7 @@ async function collectFlows(db: Db, from: number, to: number) {
     const rows = raw.map(toRow).filter((r): r is Flow => r !== null);
     const fresh = saveFlows(db, rows);
     if (!backfilling) publish(fresh);
-    for (const r of rows) {
-      if (r.risk !== 'medium' && r.risk !== 'high') continue;
-      // One alert per threat, device and hour, however many attempts there were.
-      addAlert(db, {
-        id: `threat:${r.device}:${r.threat ?? r.policy}:${Math.floor(r.time / HOUR)}`, time: r.time, kind: 'threat', device: r.device,
-        severity: r.risk === 'high' || r.action !== 'blocked' ? 'critical' : 'warning',
-        title: `${r.action === 'blocked' ? 'Blocked' : 'Allowed'}: ${r.policy ?? r.threat ?? 'risky connection'}`,
-        detail: r.direction === 'incoming' ? `${r.remote_ip} tried to reach ${r.device_name}` : `${r.device_name} tried to reach ${r.domain ?? r.remote_ip}`,
-      });
-    }
+    threatAlerts(db, rows);
   });
 }
 

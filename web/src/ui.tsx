@@ -30,12 +30,12 @@ export function Table({ rows, columns, empty, onRow }: { rows: any[]; columns: C
   </table></div>;
 }
 
-export function Bars({ rows, tone, onPick, empty }: { rows: { label: string; value: number; sub?: string; id?: string }[]; tone?: 'bad'; onPick?: (id: string) => void; empty: string }) {
+export function Bars({ rows, tone, onPick, empty, unit = '' }: { unit?: string; rows: { label: string; value: number; sub?: string; id?: string }[]; tone?: 'bad'; onPick?: (id: string) => void; empty: string }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return <ul className="bars">{rows.map((r) => {
     const body = <><span className="label">{r.label}{r.sub && <small>{r.sub}</small>}</span>
-      <span className="track"><span className={tone} style={{ width: `${Math.max(1, r.value / max * 100)}%` }} /></span><span className="value">{num(r.value)}</span></>;
+      <span className="track"><span className={tone} style={{ width: `${r.value ? Math.max(1, r.value / max * 100) : 0}%` }} /></span><span className="value">{r.value || !unit ? `${num(r.value)}${unit && ` ${unit}`}` : ""}</span></>;
     return <li key={r.id ?? r.label}>{onPick && r.id ? <button onClick={() => onPick(r.id!)}>{body}</button> : <div>{body}</div>}</li>;
   })}</ul>;
 }
@@ -45,15 +45,26 @@ function niceMax(v: number) {
   return [1, 2, 4, 5, 10].map((m) => m * p).find((m) => m >= v)!;
 }
 
+function dailySlots(rows: any[], from: number) {
+  const byDay = new Map(rows.map((r) => [new Date(r.t).toDateString(), r])), out: any[] = [], start = new Date(from);
+  for (let i = 0; i < 400; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    if (d.getTime() > Date.now()) break;
+    out.push(byDay.get(d.toDateString()) ?? { t: d.getTime(), missing: true });
+  }
+  return out;
+}
+
 export interface Series { key: string; label: string; color: string }
 // Stacked columns, or a single line, over time.
-export function TimeChart({ rows, series, step, from, line, unit = '' }: { rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
+export function TimeChart({ rows, series, step, from, line, unit = '', daily, format }: { daily?: boolean; format?: (n: number) => string; rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<SVGSVGElement>(null);
-  const W = 720, H = 190, L = 44, B = 22, T = 8;
+  const W = 720, H = 190, L = format ? 60 : 44, B = 22, T = 8;
   const start = Math.floor(from / step) * step, end = Math.floor(Date.now() / step) * step;
   const byTime = new Map(rows.map((r) => [r.t, r]));
-  const slots = Array.from({ length: Math.max(1, (end - start) / step + 1) }, (_, i) => {
+  // Whole days come ready to plot, since days that change the clocks aren't 24 hours long.
+  const slots = daily ? dailySlots(rows, from) : Array.from({ length: Math.max(1, (end - start) / step + 1) }, (_, i) => {
     const t = start + i * step;
     return byTime.get(t) ?? { t, missing: true };
   });
@@ -79,7 +90,7 @@ export function TimeChart({ rows, series, step, from, line, unit = '' }: { rows:
         const i = Math.floor(((e.clientX - r.left) / r.width * W - L) / w);
         setHover(i >= 0 && i < slots.length ? i : null);
       }}>
-      {[0, .5, 1].map((f) => <g key={f}><line x1={L} x2={W} y1={y(max * f)} y2={y(max * f)} className={f ? 'grid' : 'axis'} /><text x={L - 6} y={y(max * f) + 4} textAnchor="end">{compact(max * f)}</text></g>)}
+      {[0, .5, 1].map((f) => <g key={f}><line x1={L} x2={W} y1={y(max * f)} y2={y(max * f)} className={f ? 'grid' : 'axis'} /><text x={L - 6} y={y(max * f) + 4} textAnchor="end">{(format ?? compact)(max * f)}</text></g>)}
       {slots.map((r, i) => i % every === 0 && i < slots.length - every / 3 && <text key={r.t} x={L + (i + .5) * w} y={H - 6} textAnchor={i ? 'middle' : 'start'}>{tick(r.t)}</text>)}
       {hover !== null && <rect x={L + hover * w} y={T} width={w} height={H - T - B} className="hover" />}
       {line ? <path d={path} fill="none" stroke={series[0]!.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -95,6 +106,6 @@ export function TimeChart({ rows, series, step, from, line, unit = '' }: { rows:
         })}
     </svg>
     {at && <div className="tip" style={{ left: `${Math.min(80, Math.max(8, (L + (hover! + .5) * w) / W * 100))}%` }}>
-      <b>{dateTime(at.t)}</b>{series.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}: {at[s.key] == null ? (line ? 'no data' : 0) : num(Math.round(at[s.key]))}{at[s.key] != null && unit}</span>)}</div>}
+      <b>{daily ? tick(at.t) : dateTime(at.t)}</b>{series.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}: {at[s.key] == null ? (line ? 'no data' : 0) : (format ?? num)(Math.round(at[s.key]))}{at[s.key] != null && unit}</span>)}</div>}
   </div>;
 }

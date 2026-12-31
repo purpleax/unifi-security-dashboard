@@ -7,7 +7,7 @@ export interface Flow {
   protocol: string; port: number | null; service: string | null;
   device: string; device_name: string; device_ip: string | null; device_network: string | null;
   remote_ip: string; remote_name: string | null; domain: string | null; site: string | null; country: string | null;
-  app: number | null; bytes: number;
+  app: number | null; bytes: number; up: number | null;
   policy: string | null; policy_type: string | null; threat: string | null; threat_category: string | null;
 }
 
@@ -50,6 +50,8 @@ export function toRow(f: any): Flow | null {
     remote_ip: remote.ip, remote_name: nameOf(remote), domain, site: domain && siteOf(domain), country: remote.region ?? null,
     app: f.application ? f.application.cat * 65536 + f.application.app : null,
     bytes: f.traffic_data?.bytes_total ?? 0,
+    // Sent by the local device. The gateway counts from the side that started the connection.
+    up: (incoming ? f.traffic_data?.bytes_rx : f.traffic_data?.bytes_tx) ?? null,
     policy: policy?.name ?? null, policy_type: policy?.type ?? null,
     threat: f.ips?.signature || null, threat_category: f.ips?.category_name || null,
   };

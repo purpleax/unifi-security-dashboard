@@ -1,6 +1,7 @@
 import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
+import { behaviour, profile } from './behaviour.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
 const HOUR = 3_600_000;
@@ -100,10 +101,15 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
     }
     case '/api/devices':
       return { rows: all(`SELECT d.mac id, d.name, d.ip, d.network, d.vendor, d.first_seen, d.last_seen, d.online,
-          coalesce(t.flows, 0) flows, coalesce(t.bytes, 0) bytes, coalesce(t.dests, 0) dests, coalesce(t.countries, 0) countries, coalesce(t.blocked, 0) blocked
-        FROM devices d LEFT JOIN (SELECT f.device, sum(f.count) flows, sum(f.bytes) bytes, count(DISTINCT ${GROUPS.site}) dests,
+          coalesce(t.flows, 0) flows, coalesce(t.bytes, 0) bytes, t.up, coalesce(t.dests, 0) dests, coalesce(t.countries, 0) countries, coalesce(t.blocked, 0) blocked
+        FROM devices d LEFT JOIN (SELECT f.device, sum(f.count) flows, sum(f.bytes) bytes, sum(f.up) up, count(DISTINCT ${GROUPS.site}) dests,
           count(DISTINCT f.country) countries, sum(CASE WHEN f.action = 'blocked' THEN f.count ELSE 0 END) blocked
           ${FROM} WHERE f.time >= ? AND ${OUTBOUND} GROUP BY f.device) t ON t.device = d.mac ORDER BY d.online DESC, flows DESC`, since) };
+    case '/api/behaviour': return behaviour(db, now);
+    case '/api/profile': {
+      if (!device) throw new BadRequest('Choose a device');
+      return profile(db, device, now);
+    }
     case '/api/security': {
       const blocked = `${FROM} WHERE ${where} AND f.action = 'blocked'`;
       const count = 'sum(f.count) flows, max(f.time) last';
@@ -134,7 +140,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
       return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, f.remote_name,
-          coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, a.name app, f.bytes, f.count, f.policy
+          coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, a.name app, f.bytes, f.up, f.count, f.policy
         ${FROM} WHERE ${cond.join(' AND ')} ORDER BY f.time DESC LIMIT 200`, ...p) };
     }
   }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { resolverName, type Flow } from './flow.ts';
 
 export const FLOW_COLUMNS = ['id', 'time', 'duration', 'count', 'kind', 'direction', 'action', 'risk', 'protocol', 'port', 'service',
-  'device', 'device_name', 'device_ip', 'device_network', 'remote_ip', 'remote_name', 'domain', 'site', 'country', 'app', 'bytes',
+  'device', 'device_name', 'device_ip', 'device_network', 'remote_ip', 'remote_name', 'domain', 'site', 'country', 'app', 'bytes', 'up',
   'policy', 'policy_type', 'threat', 'threat_category'] as const satisfies readonly (keyof Flow)[];
 
 export function openDb(dir: string) {
@@ -16,7 +16,7 @@ export function openDb(dir: string) {
       id TEXT PRIMARY KEY, time INTEGER NOT NULL, duration INTEGER, count INTEGER, kind TEXT, direction TEXT, action TEXT, risk TEXT,
       protocol TEXT, port INTEGER, service TEXT, device TEXT, device_name TEXT, device_ip TEXT, device_network TEXT,
       remote_ip TEXT, remote_name TEXT, domain TEXT, site TEXT, country TEXT, app INTEGER, bytes INTEGER,
-      policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT) WITHOUT ROWID;
+      policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT, up INTEGER) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS flows_time ON flows (time);
     CREATE INDEX IF NOT EXISTS flows_device ON flows (device, time);
     CREATE INDEX IF NOT EXISTS flows_remote ON flows (remote_ip, time);
@@ -28,10 +28,18 @@ export function openDb(dir: string) {
       mac TEXT PRIMARY KEY, name TEXT, ip TEXT, network TEXT, vendor TEXT, first_seen INTEGER, last_seen INTEGER, online INTEGER);
     CREATE TABLE IF NOT EXISTS wan (time INTEGER PRIMARY KEY, status TEXT, latency REAL, availability REAL, isp TEXT);
     CREATE TABLE IF NOT EXISTS alerts (
-      id TEXT PRIMARY KEY, time INTEGER, kind TEXT, severity TEXT, title TEXT, detail TEXT, dismissed INTEGER DEFAULT 0);
+      id TEXT PRIMARY KEY, time INTEGER, kind TEXT, severity TEXT, title TEXT, detail TEXT, dismissed INTEGER DEFAULT 0,
+      device TEXT, signals TEXT);
+    -- Behaviour the user has said is normal for a device.
+    CREATE TABLE IF NOT EXISTS expected (device TEXT, key TEXT, value REAL, added INTEGER, PRIMARY KEY (device, key)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `);
+  // Databases made before uploads and behaviour alerts were added.
+  const has = (table: string, column: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === column);
+  if (!has('flows', 'up')) db.exec('ALTER TABLE flows ADD COLUMN up INTEGER');
+  if (!has('alerts', 'device')) db.exec('ALTER TABLE alerts ADD COLUMN device TEXT; ALTER TABLE alerts ADD COLUMN signals TEXT');
+  if (getMeta(db, 'uploads_since') === undefined) setMeta(db, 'uploads_since', Date.now());
   return db;
 }
 export type Db = ReturnType<typeof openDb>;
@@ -46,7 +54,7 @@ export function saveFlows(db: Db, rows: Flow[]): Flow[] {
   const fresh: Flow[] = [];
   const exists = db.prepare('SELECT 1 FROM flows WHERE id = ?');
   const insert = db.prepare(`INSERT INTO flows (${FLOW_COLUMNS}) VALUES (${FLOW_COLUMNS.map(() => '?')})
-    ON CONFLICT (id) DO UPDATE SET time = excluded.time, duration = excluded.duration, count = excluded.count, bytes = excluded.bytes`);
+    ON CONFLICT (id) DO UPDATE SET time = excluded.time, duration = excluded.duration, count = excluded.count, bytes = excluded.bytes, up = excluded.up`);
   const learn = db.prepare(`INSERT INTO ip_names VALUES (?, ?, ?, ?)
     ON CONFLICT (ip) DO UPDATE SET domain = excluded.domain, site = excluded.site, seen = excluded.seen WHERE excluded.seen > seen`);
   const contact = db.prepare(`INSERT INTO contacts VALUES (?, ?, ?, ?)

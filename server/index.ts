@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { api, BadRequest } from './api.ts';
+import { changed, expect, setAlerts, unexpect, validKey } from './behaviour.ts';
 import { startCollector } from './collector.ts';
 import { openDb } from './db.ts';
 import { dataDir, requireConfig } from './gateway.ts';
@@ -41,12 +42,24 @@ const server = createServer(async (req, res) => {
       res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Security dashboard"' });
       return res.end('Password required');
     }
+    // A custom header can't be sent by another website without permission.
+    if (req.method === 'POST' && !req.headers['x-dashboard']) return json(403, { error: 'Not allowed' });
     if (req.method === 'POST' && url.pathname === '/api/dismiss') {
-      // A custom header can't be sent by another website without permission.
-      if (!req.headers['x-dashboard']) return json(403, { error: 'Not allowed' });
       const id = url.searchParams.get('id');
       if (id) db.prepare('UPDATE alerts SET dismissed = 1 WHERE id = ?').run(id);
       else db.exec('UPDATE alerts SET dismissed = 1');
+      return json(200, { ok: true });
+    }
+    if (req.method === 'POST' && (url.pathname === '/api/expect' || url.pathname === '/api/unexpect')) {
+      const device = url.searchParams.get('device') ?? '', key = url.searchParams.get('key') ?? '', value = Number(url.searchParams.get('value') ?? 1);
+      if (!device || device.length > 64 || !validKey(key) || !Number.isFinite(value) || value < 0) return json(400, { error: 'Unknown behaviour' });
+      if (url.pathname === '/api/expect') expect(db, device, key, value); else unexpect(db, device, key);
+      changed(db);
+      return json(200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/behaviour-alerts') {
+      setAlerts(db, url.searchParams.get('on') === '1');
+      changed(db);
       return json(200, { ok: true });
     }
     if (req.method !== 'GET') return json(405, { error: 'Not allowed' });

@@ -1,5 +1,6 @@
 import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged } from './gateway.ts';
+import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
@@ -204,7 +205,14 @@ export function startCollector(db: Db) {
       for (let to = now; to > from; to -= DAY) await collectFlows(db, Math.max(from, to - DAY), to);
       setMeta(db, 'flows_until', now);
       if (full) fullPass = now;
-    } finally { backfilling = false; }
+    } finally {
+      if (backfilling) forgetDays(db);
+      backfilling = false;
+    }
   }));
+  every(5 * MIN, async () => {
+    if (backfilling || !getMeta(db, 'flows_until')) return;
+    try { checkBehaviour(db); } catch (e) { console.error('behaviour check:', e); }
+  });
   every(DAY, async () => prune(db));
 }

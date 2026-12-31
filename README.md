@@ -5,6 +5,8 @@ A self-hosted dashboard showing what the devices on a UniFi network connect to, 
 - **Live map:** a globe of connections from your devices to outside addresses, a few seconds behind real time
 - **Connections:** device-to-destination map by site, DNS name, IP address, country or app, plus first-time destinations
 - **DNS:** which DNS servers each device asks, including those that bypass the gateway
+- **Devices:** a profile of what each device normally does, and what it did today
+- **Behaviour:** days when a device broke its own pattern, such as a new country, a new port or a large upload, each with its reasons
 - **Security:** blocked traffic, intrusion prevention matches, and alerts for new devices and internet drops
 - **Log:** a searchable history, kept for a year by default
 
@@ -25,6 +27,8 @@ Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PA
 
 - Flow, history and event data come from UniFi's undocumented API, so a gateway update could break them. The dashboard says which source stopped working. `npm run probe` checks each one and saves only field names, counts and fixed labels.
 - The gateway reports a connection once it ends, so long ones appear late.
+- Behaviour alerts are off until you turn them on from the Behaviour page. Each device needs 14 full days of history first, and upload limits need 7. A day counts only if the dashboard was running for most of it, because the gateway keeps full detail for only about an hour.
+- Behaviour rules use whole days in the `TZ` time zone, so set it to yours.
 - It gives a country for each address, not a city.
 - Many connections have no DNS name. Names marked "likely" come from another connection to the same address.
 - Traffic between devices on the same network usually stays on the switch, out of the gateway's sight.

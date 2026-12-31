@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters } from './lib';
 import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
-export function Overview({ filters, status, dismiss }: { filters: Filters; status: any; dismiss: (id?: string) => void }) {
+export function Overview({ filters, status, dismiss, expected, open }: { filters: Filters; status: any; dismiss: (id?: string) => void; expected: (alert: any) => void; open: (device: string) => void }) {
   const state = useData('/api/overview', params(filters));
   const wan = status?.wan;
   const internet = !wan ? 'Checking…' : wan.status === 'ok' ? 'Online' : wan.status === 'unreachable' ? 'Gateway not answering' : 'Problem';
@@ -15,7 +15,7 @@ export function Overview({ filters, status, dismiss }: { filters: Filters; statu
     </div>
     <Card wide title="Alerts" note={status?.alerts.length ? undefined : 'Nothing needs your attention.'}>
       {status?.alerts.length > 0 && <><ul className="alerts">{status.alerts.slice(0, 12).map((a: any) => <li key={a.id}><span className={`mark ${a.severity}`} aria-label={a.severity}>{a.severity === 'good' ? '✓' : '!'}</span>
-        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><button onClick={() => dismiss(a.id)}>Dismiss</button></li>)}</ul>
+        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.device && <><button onClick={() => open(a.device)}>Profile</button><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
         <p className="foot">{status.alerts.length > 12 && `Showing 12 of ${status.alerts.length === 100 ? 'at least 100' : status.alerts.length}. `}<button onClick={() => dismiss()}>Dismiss all</button></p></>}
     </Card>
     <Card title="Connections over time"><TimeChart rows={d.series} step={d.step} from={d.since} series={[{ key: 'allowed', label: 'Allowed, outbound', color: 'var(--series)' }, { key: 'blocked', label: 'Blocked', color: 'var(--bad)' }]} /></Card>
@@ -42,13 +42,13 @@ export function Dns({ filters }: { filters: Filters }) {
 
 export function Devices({ filters, open }: { filters: Filters; open: (id: string) => void }) {
   const state = useData('/api/devices', params(filters));
-  return <State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see where it connects.`}>
-    <Table empty="No devices yet." rows={d.rows.filter((r: any) => !filters.device || r.id === filters.device)} onRow={(r) => open(r.id)} columns={[
+  return <State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see what is normal for it.`}>
+    <Table empty="No devices yet." rows={d.rows} onRow={(r) => open(r.id)} columns={[
       { label: 'Device', cell: (r) => <><b>{r.name}</b>{Date.now() - r.first_seen < 7 * 86_400_000 && <span className="tag new">New this week</span>}<small>{r.vendor}</small></> },
       { label: 'Status', cell: (r) => r.online ? <span className="tag ok">● Online</span> : <span className="tag">Offline</span> },
       { label: 'IP', cell: (r) => <code>{r.ip}</code> }, { label: 'Network', cell: (r) => r.network },
       { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Destinations', right: true, cell: (r) => num(r.dests) }, { label: 'Countries', right: true, cell: (r) => num(r.countries) },
-      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
+      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
 }
 
 export function Security({ filters }: { filters: Filters }) {

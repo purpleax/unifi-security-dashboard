@@ -28,6 +28,8 @@ export async function getJson(path: string, params: Record<string, string>) {
   return r.json();
 }
 
+export const post = (path: string, params: Record<string, string> = {}) => fetch(`${path}?${new URLSearchParams(params)}`, { method: 'POST', headers: { 'X-Dashboard': '1' } });
+
 // Fetches now and on a timer, keeping the previous data on screen while it reloads.
 export function useData(path: string, params: Record<string, string>, ms = 30_000) {
   const [state, set] = useState<{ data: any; error: string | null; path: string }>({ data: null, error: null, path });

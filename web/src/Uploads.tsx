@@ -1,8 +1,7 @@
-import { ago, bytes, countryName, dateTime, num, params, useData, type Filters, type Show } from './lib';
+import { ago, bytes, countryName, countryOf, dateTime, num, params, useData, type Filters, type Show } from './lib';
 import { Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
 const mostlySending = (r: any) => r.up >= 10_000_000 && r.up > 3 * r.down;
-const country = (r: any) => countryName(r.country) + (r.countries > 1 ? ` +${r.countries - 1}` : '');
 const lasted = (ms: number) => ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${(ms / 3_600_000).toFixed(1)} h`;
 
 export function Uploads({ filters, show, open }: { filters: Filters; show: Show; open: (device: string) => void }) {
@@ -23,9 +22,9 @@ export function Uploads({ filters, show, open }: { filters: Filters; show: Show;
       <Card title="Devices that sent the most" note="Choose one to see its profile."><Bars format={bytes} empty="Nothing sent in this period." onPick={(id) => id !== 'gateway' ? open(id) : show({ device: id, action: 'allowed', kind: 'incoming' })}
         rows={d.devices.slice(0, 12).map((r: any) => ({ id: r.id, label: r.name, value: r.up, sub: `${num(r.dests)} ${r.dests === 1 ? 'destination' : 'destinations'}` }))} /></Card>
       <Card title="Where it went" note="Choose one to see its connections."><Bars format={bytes} empty="Nothing sent in this period." onPick={(q) => show({ q, action: 'allowed' })}
-        rows={d.destinations.map((r: any) => ({ id: r.dest, label: r.dest, value: r.up, sub: country(r) }))} /></Card>
+        rows={d.destinations.map((r: any) => ({ id: r.dest, label: r.dest, value: r.up, sub: countryOf(r) }))} /></Card>
       <Card wide title="Who sent what where" note="Choose a row to see its connections."><Table empty="Nothing sent in this period." onRow={(r) => show({ device: r.device, q: r.dest, action: 'allowed' })} rows={d.pairs.map((r: any) => ({ ...r, id: `${r.device} ${r.dest}` }))} columns={[
-        { label: 'Device', cell: (r) => device(r, r.device) }, { label: 'Destination', cell: (r) => <>{r.dest}{mostlySending(r) && <span className="tag new">Mostly sending</span>}{r.asked ? <span className="tag new">Asked from outside</span> : null}</> }, { label: 'Country', cell: country },
+        { label: 'Device', cell: (r) => device(r, r.device) }, { label: 'Destination', cell: (r) => <>{r.dest}{mostlySending(r) && <span className="tag new">Mostly sending</span>}{r.asked ? <span className="tag new">Asked from outside</span> : null}</> }, { label: 'Country', cell: countryOf },
         { label: 'Sent', right: true, cell: (r) => <b>{bytes(r.up)}</b> }, { label: 'Received', right: true, cell: (r) => bytes(r.down) }, { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) }]} /></Card>
       <Card wide title="Largest single uploads" note="Connections that sent 1 MB or more."><Table empty="None in this period." rows={d.largest} onRow={(r) => show({ device: r.device, q: r.ip, action: 'allowed', at: String(r.time + 1) })} columns={[
         { label: 'Ended', cell: (r) => dateTime(r.time) }, { label: 'Device', cell: (r) => device(r, r.device) }, { label: '', cell: (r) => r.direction === 'incoming' ? '←' : '→' }, { label: 'Other end', cell: (r) => <Remote ip={r.ip} domain={r.domain} inferred={r.inferred} /> },

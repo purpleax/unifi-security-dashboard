@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ago, bytes, countryName, num, params, useData, type Filters } from './lib';
+import { ago, bytes, countryName, countryOf, num, params, useData, type Filters } from './lib';
 import { Card, Empty, Remote, State, Table } from './ui';
 
 const GROUPS = [['site', 'Site'], ['domain', 'Full DNS name'], ['ip', 'IP address'], ['country', 'Country'], ['app', 'App']] as const;
-type Link = { device: string; name: string; dest: string; flows: number; bytes: number; blocked: number; ips: number; last: number; inferred: number; country: string };
+type Link = { device: string; name: string; dest: string; flows: number; bytes: number; blocked: number; ips: number; last: number; inferred: number; country: string | null; countries: number };
 
 export function Connections({ filters, setDevice }: { filters: Filters; setDevice: (d: string) => void }) {
   const [group, setGroup] = useState('site');
@@ -19,7 +19,7 @@ export function Connections({ filters, setDevice }: { filters: Filters; setDevic
     {open && <Detail filters={filters} group={group} dest={open} label={label(open)} close={() => setOpen(null)} />}
     <Card wide title="All destinations"><State state={state}>{(d) => <Table empty="No outside connections in this period." rows={combine(d.links)} onRow={(r) => setOpen(r.id)} columns={[
       { label: 'Destination', cell: (r) => <>{label(r.id)}{r.inferred ? <i className="likely">likely</i> : null}</> },
-      { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Devices', right: true, cell: (r) => num(r.devices) },
+      { label: 'Country', cell: countryOf }, { label: 'Devices', right: true, cell: (r) => num(r.devices) },
       { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) },
       { label: 'Blocked', right: true, cell: (r) => num(r.blocked) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) }]} />}</State></Card>
     <Card wide title="New destinations" note="First contact in this period, for devices with at least a day of earlier history."><State state={fresh}>{(d) => <Table empty="Nothing new." rows={d.rows} columns={[
@@ -30,7 +30,7 @@ export function Connections({ filters, setDevice }: { filters: Filters; setDevic
 function combine(links: Link[]) {
   const m = new Map<string, any>();
   for (const l of links) {
-    const r = m.get(l.dest) ?? { id: l.dest, country: l.country, devices: 0, flows: 0, bytes: 0, blocked: 0, last: 0, inferred: 1 };
+    const r = m.get(l.dest) ?? { id: l.dest, country: l.country, countries: l.countries, devices: 0, flows: 0, bytes: 0, blocked: 0, last: 0, inferred: 1 };
     r.devices++; r.flows += l.flows; r.bytes += l.bytes; r.blocked += l.blocked; r.last = Math.max(r.last, l.last); r.inferred &= l.inferred;
     m.set(l.dest, r);
   }

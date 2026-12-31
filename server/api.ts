@@ -64,9 +64,16 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       const key = GROUPS[pick('group', Object.keys(GROUPS), 'site')]!;
       const links = all(`SELECT f.device, ${NAME} name, ${key} dest, sum(f.count) flows, sum(f.bytes) bytes,
           sum(CASE WHEN f.action = 'blocked' THEN f.count ELSE 0 END) blocked, count(DISTINCT f.remote_ip) ips, max(f.time) last,
-          min(f.domain IS NULL AND n.domain IS NOT NULL) inferred, min(f.country) country
+          min(f.domain IS NULL AND n.domain IS NOT NULL) inferred
         ${FROM} WHERE ${where} AND ${OUTBOUND} GROUP BY f.device, dest`, ...base);
-      return { links };
+      // One name can be served from several countries: name the one with the most connections.
+      const places = new Map<string, { country: string; countries: number }>();
+      for (const r of all(`SELECT ${key} dest, f.country ${FROM} WHERE ${where} AND ${OUTBOUND} AND f.country IS NOT NULL
+          GROUP BY dest, f.country ORDER BY sum(f.count) DESC, f.country`, ...base)) {
+        const seen = places.get(r.dest);
+        if (seen) seen.countries++; else places.set(r.dest, { country: r.country, countries: 1 });
+      }
+      return { links: links.map((l) => ({ ...l, country: null, countries: 0, ...places.get(l.dest) })) };
     }
     case '/api/live': {
       const names = db.prepare('SELECT domain FROM ip_names WHERE ip = ?');

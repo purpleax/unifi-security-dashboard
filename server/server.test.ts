@@ -169,3 +169,14 @@ test('uploads count what your devices sent, in either direction', () => {
   const cloud = get(db, '/api/uploads').pairs.find((p: any) => p.dest === 'example.org');
   assert.deepEqual([cloud.country, cloud.countries], ['US', 2]);
 });
+
+test('the map names the country most connections went to, across all devices', () => {
+  const db = openDb(':memory:'), to = (region: string | undefined, i: number) => ({ destination: { ip: `203.0.113.${i}`, region, domains: ['cloud.example.org'] } });
+  saveFlows(db, [
+    toRow(raw({ id: '1', count: 2, ...to('AU', 1) }))!, toRow(raw({ id: '2', count: 9, ...to('US', 2), source: { mac: 'bb', client_name: 'TV' } }))!,
+    toRow(raw({ id: '3', count: 50, ...to(undefined, 3) }))!, toRow(raw({ id: '4', destination: { ip: '203.0.113.9', region: undefined, domains: ['nowhere.example.net'] } }))!,
+  ]);
+  const { links } = get(db, '/api/map'), of = (dest: string) => links.filter((l: any) => l.dest === dest).map((l: any) => [l.country, l.countries]);
+  assert.deepEqual(of('example.org'), [['US', 2], ['US', 2]]);
+  assert.deepEqual(of('example.net'), [[null, 0]]);
+});

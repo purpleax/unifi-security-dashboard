@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import data from '../../server/countries.json';
 
 export const COUNTRIES = data as unknown as Record<string, [name: string, lat: number, lng: number, code: number]>;
+// The main country, and how many others.
+export const countryOf = (r: { country?: string | null; countries?: number }) => countryName(r.country) + ((r.countries ?? 0) > 1 ? ` +${r.countries! - 1}` : '');
 export const countryName = (c?: string | null) => !c || c === '??' ? 'Unknown' : COUNTRIES[c]?.[0] ?? c;
 export const num = (n: number) => (n ?? 0).toLocaleString();
 export const compact = (n: number) => Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n);

@@ -229,7 +229,7 @@ export function expect(db: Db, device: string, key: string, value: number, now =
   db.prepare('INSERT INTO expected VALUES (?, ?, ?, ?) ON CONFLICT (device, key) DO UPDATE SET value = max(value, excluded.value), added = excluded.added').run(device, key, value, now);
 }
 export const unexpect = (db: Db, device: string, key: string) => void db.prepare('DELETE FROM expected WHERE device = ? AND key = ?').run(device, key);
-export const validKey = (key: string) => /^(up|connections|destinations|blocked|hour:\d{1,2}|country:[A-Z]{2}|port:[\w .\/-]{1,40}|dns:[\w .:-]{1,60})$/.test(key);
+export const validKey = (key: string) => /^(up|connections|destinations|blocked|hour:\d{1,2}|country:[A-Z]{2}|port:[\w .\/-]{1,40}|dns:[\w .:-]{1,60}|checkin:[\w.:-]{1,253})$/.test(key);
 
 function overview(db: Db, now: number) {
   const today = dayStart(now), watched = pastDays(db, today, now).filter((d) => d.watched).length;

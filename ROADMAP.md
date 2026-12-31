@@ -21,7 +21,7 @@ Later stages need to tell a known service from an unknown address.
 
 ## 2. Spot suspicious patterns
 
-- [ ] Regular check-ins to the same address (beaconing)
+- [x] Regular check-ins to the same address (beaconing)
 - [ ] One device trying many others on the network (scanning)
 - [ ] Risky ports and unencrypted protocols
 - [ ] Connections straight to an address with no DNS lookup

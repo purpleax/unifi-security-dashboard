@@ -35,6 +35,10 @@ export function openDb(dir: string) {
       device TEXT, signals TEXT);
     -- Behaviour the user has said is normal for a device.
     CREATE TABLE IF NOT EXISTS expected (device TEXT, key TEXT, value REAL, added INTEGER, PRIMARY KEY (device, key)) WITHOUT ROWID;
+    -- Devices found contacting the same place at steady intervals.
+    CREATE TABLE IF NOT EXISTS checkins (
+      device TEXT, dest TEXT, ip TEXT, ports TEXT, country TEXT, listed TEXT, every INTEGER, contacts INTEGER, regular REAL, lasted INTEGER, sent INTEGER, blocked REAL,
+      first INTEGER, last INTEGER, new INTEGER, warned INTEGER, PRIMARY KEY (device, dest)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `);

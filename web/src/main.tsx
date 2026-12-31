@@ -1,6 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Behaviour, Profile } from './Behaviour';
+import { Checkins } from './Checkins';
 import { Connections } from './Connections';
 import { Dns } from './Dns';
 import { LiveMap } from './Globe';
@@ -9,7 +10,7 @@ import { Devices, Log, Overview, Security } from './pages';
 import { Uploads } from './Uploads';
 import './styles.css';
 
-const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
+const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['checkins', 'Check-ins'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
 const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
@@ -46,7 +47,7 @@ function App() {
         <select aria-label="Device" value={view.device} onChange={(e) => go({ device: e.target.value })}><option value="">All devices</option>
           {view.device && !status?.devices.some((d: any) => d.id === view.device) && <option value={view.device}>{view.device}</option>}
           {status?.devices.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-        {view.page !== 'live' && <select aria-label="Period" value={view.range} onChange={(e) => go({ range: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        {view.page !== 'live' && view.page !== 'checkins' && <select aria-label="Period" value={view.range} onChange={(e) => go({ range: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
       </div></header>
     <main>
       {error && <p className="notice bad">The dashboard server isn't answering: {error}</p>}
@@ -57,6 +58,7 @@ function App() {
         {view.page === 'live' && <LiveMap filters={filters} />}
         {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
         {view.page === 'dns' && <Dns filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
+        {view.page === 'checkins' && <Checkins filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'devices' && (view.device ? <Profile key={view.device} id={view.device} go={go} /> : <Devices filters={filters} open={(device) => go({ device })} />)}
         {view.page === 'uploads' && <Uploads filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}

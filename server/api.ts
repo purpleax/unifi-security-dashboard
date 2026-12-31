@@ -2,6 +2,7 @@ import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
 import { behaviour, profile } from './behaviour.ts';
+import { checkins } from './checkins.ts';
 import { bypasses } from './dns.ts';
 import { ownerOf } from './owners.ts';
 import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
@@ -109,6 +110,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         devices: all(`SELECT f.device id, ${NAME} name, sum(f.count) flows, sum(f.bytes) bytes, min(f.time) first, max(f.time) last ${cond} GROUP BY f.device ORDER BY flows DESC`, ...p),
       };
     }
+    case '/api/checkins': return checkins(db, device, now);
     case '/api/dns': return bypasses(db, since, device);
     case '/api/new': {
       // Only for devices we had already been watching, or everything would count as new.

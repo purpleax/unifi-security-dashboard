@@ -2,6 +2,7 @@ import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged, dataDir } from './gateway.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
+import { checkCheckins } from './checkins.ts';
 import { checkDns, chosenDns } from './dns.ts';
 import { keepOwners } from './owners.ts';
 import { refreshBlocked, threatAlerts } from './threats.ts';
@@ -252,7 +253,7 @@ export function startCollector(db: Db) {
   }));
   every(5 * MIN, async () => {
     if (backfilling || !getMeta(db, 'flows_until')) return;
-    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns]] as const) {
+    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns], ['check-in', checkCheckins]] as const) {
       try { check(db); } catch (e) { console.error(`${name} check:`, e); }
     }
   });

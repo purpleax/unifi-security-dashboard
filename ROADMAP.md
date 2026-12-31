@@ -16,7 +16,7 @@ Each stage builds on the one before, and is finished before the next starts. Eve
 Later stages need to tell a known service from an unknown address.
 
 - [x] Show the right country on the Connections page when a site uses several
-- [ ] Network owner for each outside address
+- [x] Network owner for each outside address
 - [ ] Match outside addresses against public lists of known malicious ones
 
 ## 2. Spot suspicious patterns

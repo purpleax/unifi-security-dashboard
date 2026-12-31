@@ -11,10 +11,10 @@ export function State({ state, children }: { state: { data: any; error: string |
   return <Empty>{state.error ? `Can't load this: ${state.error}` : 'Loading…'}</Empty>;
 }
 
-export const Remote = ({ ip, domain, inferred, name }: { ip: string; domain?: string | null; inferred?: unknown; name?: string | null }) => {
+export const Remote = ({ ip, domain, inferred, name, owner }: { ip: string; owner?: string | null; domain?: string | null; inferred?: unknown; name?: string | null }) => {
   const label = domain ?? name;
   return <span className="remote">{label && <b>{label}</b>}<code>{ip}</code>
-    {domain && inferred ? <i title="This connection had no name. Another connection to the same address did, so this is a likely match.">likely</i> : null}</span>;
+    {domain && inferred ? <i title="This connection had no name. Another connection to the same address did, so this is a likely match.">likely</i> : null}{owner && <small>{owner}</small>}</span>;
 };
 export const Action = ({ value }: { value: string }) => value === 'blocked'
   ? <span className="tag bad">✕ Blocked</span> : <span className="tag">Allowed</span>;

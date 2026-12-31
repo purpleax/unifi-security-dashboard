@@ -6,7 +6,7 @@ import world from 'world-atlas/countries-110m.json';
 import { bytes, clock, COUNTRIES, countryName, getJson, num, type Filters } from './lib';
 import { Action, Empty, Remote } from './ui';
 
-interface Item { seq: number; time: number; device: string; name: string; ip: string; domain: string | null; inferred: boolean; country: string | null; direction: string; action: string; protocol: string; port: number; bytes: number; born: number }
+interface Item { seq: number; time: number; device: string; name: string; ip: string; owner: string | null; domain: string | null; inferred: boolean; country: string | null; direction: string; action: string; protocol: string; port: number; bytes: number; born: number }
 const land = feature(world as unknown as Topology, (world as any).objects.countries) as any;
 const LIFE = 60_000, DRAW = 1_400;
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
@@ -61,7 +61,7 @@ export function LiveMap({ filters }: { filters: Filters }) {
         {country && <button onClick={() => setCountry(null)}>Show all</button>}</header>
       {!country && <div className="chips">{[...tally].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c, n]) => <button key={c} onClick={() => setCountry(c)}>{countryName(c)} <b>{n}</b></button>)}</div>}
       {!shown.length ? <Empty>Waiting for the next connection…</Empty> : <ol>{shown.slice(0, 80).map((i) => <li key={i.seq}>
-        <div><b>{i.name}</b> <span aria-label={i.direction === 'incoming' ? 'contacted by' : 'to'}>{i.direction === 'incoming' ? '←' : '→'}</span> <Remote ip={i.ip} domain={i.domain} inferred={i.inferred} /></div>
+        <div><b>{i.name}</b> <span aria-label={i.direction === 'incoming' ? 'contacted by' : 'to'}>{i.direction === 'incoming' ? '←' : '→'}</span> <Remote ip={i.ip} domain={i.domain} inferred={i.inferred} owner={i.owner} /></div>
         <small>{clock(i.time)} · {countryName(i.country)} · {i.protocol}/{i.port} · {bytes(i.bytes)} {i.action === 'blocked' && <Action value="blocked" />}</small></li>)}</ol>}
     </section>
   </div>;

@@ -13,6 +13,7 @@ services:
       RETENTION_DAYS: ${RETENTION_DAYS:-365}
       HOME_LOCATION: ${HOME_LOCATION:-}
       TZ: ${TZ:-UTC}
+      NETWORK_OWNERS: ${NETWORK_OWNERS:-on}
     volumes:
       - data:/data
     read_only: true

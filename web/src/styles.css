@@ -43,3 +43,4 @@ button.link { border: 0; padding: 0; background: none; color: var(--series); tex
 .notice.ok { border-color: var(--good); } .inside { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--axis); } .inside h2 { margin-bottom: 8px; }
 .end { justify-content: flex-end; flex-wrap: nowrap; } .end button { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 .tiles b.fit { font-size: 18px; line-height: 39px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote small { display: block; }

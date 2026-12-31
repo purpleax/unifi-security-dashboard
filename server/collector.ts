@@ -1,9 +1,10 @@
 import countryData from './countries.json' with { type: 'json' };
-import { call, CertificateChanged } from './gateway.ts';
+import { call, CertificateChanged, dataDir } from './gateway.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { checkDns, chosenDns } from './dns.ts';
-import { threatAlerts } from './threats.ts';
+import { keepOwners } from './owners.ts';
+import { refreshBlocked, threatAlerts } from './threats.ts';
 import { waysIn } from './inbound.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
@@ -215,6 +216,7 @@ export function startCollector(db: Db) {
   every(DAY, () => run('home country', () => collectHome(db)));
   every(DAY, () => run('app names', () => collectApps(db)));
   every(HOUR, () => run('DNS settings', () => collectChosenDns(db)));
+  if (process.env.NETWORK_OWNERS !== 'off') every(HOUR, () => run('network owners', async () => { if (await keepOwners(dataDir)) refreshBlocked(db); }));
   every(HOUR, () => run('ways in', () => collectWaysIn(db)));
   every(5 * MIN, () => run('security log', async () => {
     const now = Date.now();

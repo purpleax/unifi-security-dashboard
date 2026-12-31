@@ -2,35 +2,37 @@ import { useState } from 'react';
 import { ago, bytes, countryName, countryOf, num, params, useData, type Filters } from './lib';
 import { Card, Empty, Remote, State, Table } from './ui';
 
-const GROUPS = [['site', 'Site'], ['domain', 'Full DNS name'], ['ip', 'IP address'], ['country', 'Country'], ['app', 'App']] as const;
-type Link = { device: string; name: string; dest: string; flows: number; bytes: number; blocked: number; ips: number; last: number; inferred: number; country: string | null; countries: number };
+const GROUPS = [['site', 'Site'], ['domain', 'Full DNS name'], ['ip', 'IP address'], ['owner', 'Network owner'], ['country', 'Country'], ['app', 'App']] as const;
+type Link = { device: string; name: string; dest: string; flows: number; bytes: number; blocked: number; ips: number; last: number; inferred: number; country: string | null; countries: number; owner: string | null; owners: number };
 
 export function Connections({ filters, setDevice }: { filters: Filters; setDevice: (d: string) => void }) {
   const [group, setGroup] = useState('site');
   const [open, setOpen] = useState<string | null>(null);
   const state = useData('/api/map', { ...params(filters), group });
   const fresh = useData('/api/new', params(filters));
+  // A bare address says little, so its owner goes next to it.
+  const named = (d: string, links: Link[]) => { const owner = /^[\d.]+$|:.*:/.test(d) && links.find((l) => l.dest === d)?.owner; return owner ? `${d} · ${owner}` : label(d); };
   const label = (d: string) => group === 'country' ? countryName(d === '??' ? null : d) : d;
   return <>
     <div className="buttons group" role="group" aria-label="Group destinations by">{GROUPS.map(([k, l]) => <button key={k} aria-pressed={group === k} onClick={() => { setGroup(k); setOpen(null); }}>{l}</button>)}</div>
     <Card wide title="Who connects where" note="Thicker lines mean more connections. Hover to trace, click a device to filter, or click a destination for its addresses.">
-      <State state={state}>{(d) => <Diagram links={d.links} label={label} open={open} setOpen={setOpen} setDevice={setDevice} active={filters.device} />}</State>
+      <State state={state}>{(d) => <Diagram links={d.links} label={(x) => named(x, d.links)} open={open} setOpen={setOpen} setDevice={setDevice} active={filters.device} />}</State>
     </Card>
     {open && <Detail filters={filters} group={group} dest={open} label={label(open)} close={() => setOpen(null)} />}
     <Card wide title="All destinations"><State state={state}>{(d) => <Table empty="No outside connections in this period." rows={combine(d.links)} onRow={(r) => setOpen(r.id)} columns={[
       { label: 'Destination', cell: (r) => <>{label(r.id)}{r.inferred ? <i className="likely">likely</i> : null}</> },
-      { label: 'Country', cell: countryOf }, { label: 'Devices', right: true, cell: (r) => num(r.devices) },
+      { label: 'Country', cell: countryOf }, ...(group === 'owner' ? [] : [{ label: 'Network owner', cell: (r: any) => r.owner ? r.owner + (r.owners > 1 ? ` +${r.owners - 1}` : '') : '' }]), { label: 'Devices', right: true, cell: (r) => num(r.devices) },
       { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) },
       { label: 'Blocked', right: true, cell: (r) => num(r.blocked) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) }]} />}</State></Card>
     <Card wide title="New destinations" note="First contact in this period, for devices with at least a day of earlier history."><State state={fresh}>{(d) => <Table empty="Nothing new." rows={d.rows} columns={[
-      { label: 'First contact', cell: (r) => ago(r.first) }, { label: 'Device', cell: (r) => r.name }, { label: 'Destination', cell: (r) => r.dest }]} />}</State></Card>
+      { label: 'First contact', cell: (r) => ago(r.first) }, { label: 'Device', cell: (r) => r.name }, { label: 'Destination', cell: (r) => <>{r.dest}{r.owner && <small>{r.owner}</small>}</> }]} />}</State></Card>
   </>;
 }
 
 function combine(links: Link[]) {
   const m = new Map<string, any>();
   for (const l of links) {
-    const r = m.get(l.dest) ?? { id: l.dest, country: l.country, countries: l.countries, devices: 0, flows: 0, bytes: 0, blocked: 0, last: 0, inferred: 1 };
+    const r = m.get(l.dest) ?? { id: l.dest, country: l.country, countries: l.countries, owner: l.owner, owners: l.owners, devices: 0, flows: 0, bytes: 0, blocked: 0, last: 0, inferred: 1 };
     r.devices++; r.flows += l.flows; r.bytes += l.bytes; r.blocked += l.blocked; r.last = Math.max(r.last, l.last); r.inferred &= l.inferred;
     m.set(l.dest, r);
   }

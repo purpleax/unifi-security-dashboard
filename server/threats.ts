@@ -1,12 +1,14 @@
 import { addAlert, getMeta, setMeta, transaction, type Db } from './db.ts';
 import type { Flow } from './flow.ts';
+import { ownerOf } from './owners.ts';
 
 const HOUR = 3_600_000, QUIET = 7 * 24 * HOUR;
 const RISKY = "f.risk IN ('medium', 'high')", REASON = "coalesce(f.policy, f.threat, 'risky connection')";
 // Grouped by the rule that matched: threat names can carry list numbers, which would split one cause into dozens.
 const reason = (r: Flow) => r.policy ?? r.threat ?? 'risky connection';
 const groupId = (device: string, why: string) => `blocked:${device}:${why}`;
-const tried = (r: any) => r.direction === 'incoming' ? `${r.remote_ip} tried to reach ${r.device_name}` : `${r.device_name} tried to reach ${r.domain ?? r.remote_ip}`;
+const run = (ip: string) => { const owner = ownerOf(ip); return owner ? ` (${owner})` : ''; };
+const tried = (r: any) => r.direction === 'incoming' ? `${r.remote_ip}${run(r.remote_ip)} tried to reach ${r.device_name}` : `${r.device_name} tried to reach ${r.domain ?? r.remote_ip}${run(r.remote_ip)}`;
 
 // Counts come from the stored connections, so reading the same history twice can't inflate them.
 function groupBlocked(db: Db, device: string, why: string) {
@@ -21,6 +23,13 @@ function groupBlocked(db: Db, device: string, why: string) {
     ON CONFLICT (id) DO UPDATE SET time = excluded.time, severity = excluded.severity, title = excluded.title, detail = excluded.detail,
       dismissed = CASE WHEN excluded.time > dismissed + ${QUIET} OR (excluded.severity = 'critical' AND severity <> 'critical') THEN 0 ELSE dismissed END`)
     .run(groupId(device, why), sum.last, sum.high ? 'critical' : 'warning', `Blocked: ${why}`, detail, device);
+}
+
+// Adds owners to alerts raised before the owner list was loaded.
+export function refreshBlocked(db: Db) {
+  transaction(db, () => {
+    for (const a of db.prepare("SELECT device, title FROM alerts WHERE id LIKE 'blocked:%'").all() as any[]) groupBlocked(db, a.device, a.title.slice('Blocked: '.length));
+  });
 }
 
 export function threatAlerts(db: Db, rows: Flow[]) {

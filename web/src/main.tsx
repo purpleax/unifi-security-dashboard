@@ -51,7 +51,7 @@ function App() {
     <main>
       {error && <p className="notice bad">The dashboard server isn't answering: {error}</p>}
       {status?.backfilling && <p className="notice">Loading earlier history from the gateway. Totals will keep rising until it finishes.</p>}
-      {failing.map(([name, s]) => <p key={name} className="notice bad">Can't read {name} from the gateway: {s.error}. {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
+      {failing.map(([name, s]) => <p key={name} className="notice bad">{name === 'network owners' ? `Can't update the list of network owners: ${s.error}. Trying again within the hour.` : `Can't read ${name} from the gateway: ${s.error}.`} {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
       <div className="grid">
         {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'live' && <LiveMap filters={filters} />}

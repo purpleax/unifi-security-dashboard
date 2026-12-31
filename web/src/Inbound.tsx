@@ -19,7 +19,7 @@ export function Inbound({ filters, open }: { filters: Filters; open: (device: st
       {group && <div className="inside"><header className="row"><h2>Who connected on {group.id}</h2><button onClick={() => setPicked(null)}>Close</button></header>
         {group.sources > group.list.length && <p className="foot">Showing the busiest {num(group.list.length)} of {num(group.sources)} addresses.</p>}
         <Table empty="None." rows={group.list.map((s: any) => ({ ...s, id: `${s.ip} ${s.devices[0]?.id}` }))} columns={[
-          { label: 'From', cell: (r) => <Remote ip={r.ip} domain={r.domain} inferred={1} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Reached', cell: (r) => devices(r, r.certain) },
+          { label: 'From', cell: (r) => <Remote ip={r.ip} domain={r.domain} inferred={1} owner={r.owner} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Reached', cell: (r) => devices(r, r.certain) },
           { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Sent', right: true, cell: (r) => r.sent == null ? '–' : bytes(r.sent) },
           { label: 'Last seen', right: true, cell: (r) => <span title={dateTime(r.last)}>{ago(r.last)}</span> }]} /></div>}
     </Card>;

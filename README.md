@@ -3,7 +3,7 @@
 A self-hosted dashboard showing what the devices on a UniFi network connect to, and what the gateway blocks. Built for a Cloud Gateway Fiber running UniFi Network 11.1.
 
 - **Live map:** a globe of connections from your devices to outside addresses, a few seconds behind real time
-- **Connections:** device-to-destination map by site, DNS name, IP address, country or app, plus first-time destinations
+- **Connections:** device-to-destination map by site, DNS name, IP address, network owner, country or app, plus first-time destinations
 - **DNS:** which DNS service each device uses, with an alert when one bypasses the service set on your gateway
 - **Devices:** a profile of what each device normally does, and what it did today
 - **Uploads:** which devices send the most data, where to, and the largest single uploads
@@ -35,6 +35,7 @@ Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PA
 - Behaviour rules use whole days in the `TZ` time zone, so set it to yours.
 - The gateway logs connections it lets in against its own public address, not the device they reach. The dashboard works out the likely device from who else talks to the same address, and marks it "likely". It can show that UPnP is on, but not which ports devices have opened with it.
 - DNS over HTTPS can only be spotted for well-known services, because it looks like ordinary web traffic.
+- Network owners come from a list the dashboard downloads once a week from [IPtoASN](https://iptoasn.com). Addresses are looked up on your own server and never sent out. It names who runs the network, which may be a hosting company and not the service itself. Set `NETWORK_OWNERS=off` to stop the download.
 - It gives a country for each address, not a city.
 - Many connections have no DNS name. Names marked "likely" come from another connection to the same address.
 - Traffic between devices on the same network usually stays on the switch, out of the gateway's sight.

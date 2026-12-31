@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Behaviour, Profile } from './Behaviour';
 import { Connections } from './Connections';
 import { LiveMap } from './Globe';
-import { ago, post, type Filters, useData } from './lib';
+import { ago, post, type Filters, type LogView, type Show, useData } from './lib';
 import { Devices, Dns, Log, Overview, Security } from './pages';
 import './styles.css';
 
@@ -11,7 +11,8 @@ const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', '
 const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
-  return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '' };
+  return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
+    log: Object.fromEntries(['kind', 'action', 'q', 'at'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
 }
 
 function App() {
@@ -21,6 +22,12 @@ function App() {
   const go = useCallback((change: Partial<Filters & { page: string }>) => {
     const v = { ...read(), ...change };
     location.hash = `${v.page}?${new URLSearchParams({ range: v.range, ...(v.device && { device: v.device }) })}`;
+  }, []);
+  // Opens the log on exactly these connections. Only the log keeps these filters.
+  const show = useCallback<Show>(({ device, range, ...log }) => {
+    const v = read();
+    location.hash = `log?${new URLSearchParams({ range: range ?? v.range, ...((device ?? v.device) && { device: device ?? v.device }), ...log } as Record<string, string>)}`;
+    scrollTo(0, 0);
   }, []);
   const { data: status, error } = useData('/api/status', { v: String(tick) }, 10_000);
   const dismiss = async (id?: string) => { await post('/api/dismiss', id ? { id } : {}); setTick((t) => t + 1); };
@@ -44,14 +51,14 @@ function App() {
       {status?.backfilling && <p className="notice">Loading earlier history from the gateway. Totals will keep rising until it finishes.</p>}
       {failing.map(([name, s]) => <p key={name} className="notice bad">Can't read {name} from the gateway: {s.error}. {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
       <div className="grid">
-        {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} open={(device) => go({ page: 'devices', device })} />}
+        {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'live' && <LiveMap filters={filters} />}
         {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
         {view.page === 'dns' && <Dns filters={filters} />}
         {view.page === 'devices' && (view.device ? <Profile key={view.device} id={view.device} go={go} /> : <Devices filters={filters} open={(device) => go({ device })} />)}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}
-        {view.page === 'security' && <Security filters={filters} open={(device) => go({ page: 'devices', device })} />}
-        {view.page === 'log' && <Log filters={filters} />}
+        {view.page === 'security' && <Security filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
+        {view.page === 'log' && <Log key={JSON.stringify(view.log)} filters={filters} view={view.log} clear={() => go({})} />}
       </div>
     </main>
   </>;

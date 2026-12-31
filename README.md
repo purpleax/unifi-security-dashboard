@@ -27,7 +27,7 @@ Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PA
 
 - Flow, history and event data come from UniFi's undocumented API, so a gateway update could break them. The dashboard says which source stopped working. `npm run probe` checks each one and saves only field names, counts and fixed labels.
 - The gateway reports a connection once it ends, so long ones appear late.
-- Behaviour alerts are off until you turn them on from the Behaviour page. Each device needs 14 full days of history first, and upload limits need 7. A day counts only if the dashboard was running for most of it, because the gateway keeps full detail for only about an hour.
+- Behaviour alerts are off until you turn them on from the Behaviour page. Each device needs 14 full days of history first, and upload limits need 7. A day counts only if the dashboard was running for most of it, because the gateway thins out allowed connections after about a day.
 - Behaviour rules use whole days in the `TZ` time zone, so set it to yours.
 - The gateway logs connections it lets in against its own public address, not the device they reach. The dashboard works out the likely device from who else talks to the same address, and marks it "likely". It can show that UPnP is on, but not which ports devices have opened with it.
 - It gives a country for each address, not a city.

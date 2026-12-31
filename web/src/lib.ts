@@ -52,4 +52,7 @@ export function useData(path: string, params: Record<string, string>, ms = 30_00
 }
 
 export interface Filters { range: string; device: string }
+// Narrows the log to the connections behind something shown elsewhere.
+export interface LogView { kind?: string; action?: string; q?: string; at?: string }
+export type Show = (view: LogView & { device?: string; range?: string }) => void;
 export const params = (f: Filters) => ({ range: f.range, ...(f.device && { device: f.device }) });

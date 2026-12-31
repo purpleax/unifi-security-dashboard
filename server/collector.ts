@@ -54,8 +54,28 @@ async function pages(path: string, from: number, to: number, onRows: (rows: any[
   }
 }
 
-async function collectFlows(db: Db, from: number, to: number, extra = {}) {
-  await pages(`${V2}/traffic-flows`, from, to, (raw) => {
+// The gateway cuts any answer off at 5,000 connections, newest first, and over longer
+// periods leaves out most blocked ones unless they are asked for by themselves.
+export const ANSWER_LIMIT = 5000, SHORT = 16 * MIN;
+type Read = (from: number, to: number, onRows: (rows: any[]) => void, extra: object) => Promise<void>;
+export async function readFlows(read: Read, from: number, to: number, onRows: (rows: any[]) => void) {
+  if (to - from <= SHORT) return read(from, to, onRows, {});
+  for (const action of ['blocked', 'allowed']) {
+    for (let end = to; ;) {
+      let count = 0, oldest = end;
+      await read(from, end, (rows) => {
+        count += rows.length;
+        for (const r of rows) if (r.time < oldest) oldest = r.time;
+        onRows(rows);
+      }, { action: [action] });
+      if (count < ANSWER_LIMIT || oldest >= end) break;
+      end = oldest;
+    }
+  }
+}
+
+async function collectFlows(db: Db, from: number, to: number) {
+  await readFlows((a, b, onRows, extra) => pages(`${V2}/traffic-flows`, a, b, onRows, extra), from, to, (raw) => {
     const rows = raw.map(toRow).filter((r): r is Flow => r !== null);
     const fresh = saveFlows(db, rows);
     if (!backfilling) publish(fresh);
@@ -63,13 +83,13 @@ async function collectFlows(db: Db, from: number, to: number, extra = {}) {
       if (r.risk !== 'medium' && r.risk !== 'high') continue;
       // One alert per threat, device and hour, however many attempts there were.
       addAlert(db, {
-        id: `threat:${r.device}:${r.threat ?? r.policy}:${Math.floor(r.time / HOUR)}`, time: r.time, kind: 'threat',
+        id: `threat:${r.device}:${r.threat ?? r.policy}:${Math.floor(r.time / HOUR)}`, time: r.time, kind: 'threat', device: r.device,
         severity: r.risk === 'high' || r.action !== 'blocked' ? 'critical' : 'warning',
         title: `${r.action === 'blocked' ? 'Blocked' : 'Allowed'}: ${r.policy ?? r.threat ?? 'risky connection'}`,
         detail: r.direction === 'incoming' ? `${r.remote_ip} tried to reach ${r.device_name}` : `${r.device_name} tried to reach ${r.domain ?? r.remote_ip}`,
       });
     }
-  }, extra);
+  });
 }
 
 async function collectSecurityLog(db: Db, from: number, to: number) {
@@ -209,12 +229,15 @@ export function startCollector(db: Db) {
     const now = Date.now();
     const until = Number(getMeta(db, 'flows_until') ?? 0);
     const full = now - fullPass > MIN;
-    const from = Math.max(until - (full ? 15 : 2) * MIN, now - 30 * DAY);
+    // Read everything again once, because earlier versions missed most of the blocked history.
+    const repaired = getMeta(db, 'history_complete') === '1';
+    const from = Math.max(repaired ? until - (full ? 15 : 2) * MIN : 0, now - 30 * DAY);
     backfilling = now - from > HOUR;
     try {
       // Newest day first, so the dashboard is useful straight away.
       for (let to = now; to > from; to -= DAY) await collectFlows(db, Math.max(from, to - DAY), to);
       setMeta(db, 'flows_until', now);
+      if (!repaired) setMeta(db, 'history_complete', 1);
       if (full) fullPass = now;
     } finally {
       if (backfilling) forgetDays(db);

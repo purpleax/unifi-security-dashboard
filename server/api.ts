@@ -118,8 +118,8 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       return {
         policies: all(`SELECT coalesce(f.policy, 'Unnamed rule') label, ${count} ${blocked} GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         sources: all(`SELECT f.remote_ip label, min(f.country) country, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
-        targets: all(`SELECT ${NAME} label, group_concat(DISTINCT f.port) ports, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
-        outbound: all(`SELECT ${NAME} label, ${count} ${blocked} AND f.direction <> 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
+        targets: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.port) ports, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
+        outbound: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.policy) policies, ${count} ${blocked} AND f.direction <> 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
         threats: all(`SELECT f.time, f.direction, f.device, ${NAME} name, f.remote_ip ip, coalesce(f.domain, n.domain) domain, f.country, f.port, f.policy, f.threat, f.threat_category, f.risk, f.action
           ${FROM} WHERE ${where} AND (f.threat IS NOT NULL OR f.risk IN ('medium', 'high')) ORDER BY f.time DESC LIMIT 200`, ...base),
       };
@@ -127,22 +127,23 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
     case '/api/flows': {
       const cond = [where], p = [...base];
       const action = pick('action', ['all', 'allowed', 'blocked'], 'all');
-      const kind = pick('kind', ['all', 'external', 'incoming', 'local', 'gateway', 'multicast'], 'all');
+      const kind = pick('kind', ['all', 'external', 'incoming', 'outgoing', 'local', 'gateway', 'multicast'], 'all');
       if (action !== 'all') { cond.push(`f.action ${action === 'blocked' ? '=' : '<>'} 'blocked'`); }
       if (kind === 'incoming') cond.push("f.direction = 'incoming'");
+      else if (kind === 'outgoing') cond.push("f.direction <> 'incoming'"); // everything your devices started, inside or out
       else if (kind === 'external') cond.push(OUTBOUND);
       else if (kind !== 'all') { cond.push("f.kind = ? AND f.direction <> 'incoming'"); p.push(kind); }
       const search = q.get('q')?.trim();
       if (search) {
         const like = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-        const fields = [NAME, 'f.device_ip', 'f.remote_ip', 'f.remote_name', 'coalesce(f.domain, n.domain)', 'f.country', 'f.service', 'a.name', 'f.policy', 'f.port'];
+        const fields = [NAME, 'f.device_ip', 'f.remote_ip', 'f.remote_name', 'coalesce(f.domain, n.domain)', 'f.country', 'f.service', 'a.name', 'f.policy', 'f.threat', 'f.port'];
         cond.push(`(${fields.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})`);
         p.push(...fields.map(() => like));
       }
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
       return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, f.remote_name,
-          coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, a.name app, f.bytes, f.up, f.count, f.policy
+          coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, a.name app, f.bytes, f.up, f.count, f.policy, f.threat
         ${FROM} WHERE ${cond.join(' AND ')} ORDER BY f.time DESC LIMIT 200`, ...p) };
     }
   }

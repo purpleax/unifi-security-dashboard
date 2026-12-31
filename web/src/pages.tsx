@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters } from './lib';
+import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters, type LogView, type Show } from './lib';
 import { Inbound } from './Inbound';
 import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
-export function Overview({ filters, status, dismiss, expected, open }: { filters: Filters; status: any; dismiss: (id?: string) => void; expected: (alert: any) => void; open: (device: string) => void }) {
+export function Overview({ filters, status, dismiss, expected, open, show }: { show: Show; filters: Filters; status: any; dismiss: (id?: string) => void; expected: (alert: any) => void; open: (device: string) => void }) {
   const state = useData('/api/overview', params(filters));
   const wan = status?.wan;
+  // Threat alerts cover one hour, and are named after the rule that matched.
+  const showThreat = (a: any) => show({ device: a.device ?? '', range: Date.now() - a.time < 29 * 86_400_000 ? '30d' : '1y', action: a.title.startsWith('Blocked') ? 'blocked' : 'allowed', q: a.title.slice(a.title.indexOf(': ') + 2), at: String((Math.floor(a.time / 3_600_000) + 1) * 3_600_000) });
   const internet = !wan ? 'Checking…' : wan.status === 'ok' ? 'Online' : wan.status === 'unreachable' ? 'Gateway not answering' : 'Problem';
   return <State state={state}>{(d) => <>
     <div className="tiles">
@@ -16,7 +18,7 @@ export function Overview({ filters, status, dismiss, expected, open }: { filters
     </div>
     <Card wide title="Alerts" note={status?.alerts.length ? undefined : 'Nothing needs your attention.'}>
       {status?.alerts.length > 0 && <><ul className="alerts">{status.alerts.slice(0, 12).map((a: any) => <li key={a.id}><span className={`mark ${a.severity}`} aria-label={a.severity}>{a.severity === 'good' ? '✓' : '!'}</span>
-        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.device && <><button onClick={() => open(a.device)}>Profile</button><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
+        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.kind === 'threat' && <button onClick={() => showThreat(a)}>Show connections</button>}{a.device && a.device !== 'gateway' && <button onClick={() => open(a.device)}>Profile</button>}{a.signals && <><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
         <p className="foot">{status.alerts.length > 12 && `Showing 12 of ${status.alerts.length === 100 ? 'at least 100' : status.alerts.length}. `}<button onClick={() => dismiss()}>Dismiss all</button></p></>}
     </Card>
     <Card title="Connections over time"><TimeChart rows={d.series} step={d.step} from={d.since} series={[{ key: 'allowed', label: 'Allowed, outbound', color: 'var(--series)' }, { key: 'blocked', label: 'Blocked', color: 'var(--bad)' }]} /></Card>
@@ -52,28 +54,30 @@ export function Devices({ filters, open }: { filters: Filters; open: (id: string
       { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
 }
 
-export function Security({ filters, open }: { filters: Filters; open: (device: string) => void }) {
+export function Security({ filters, open, show }: { show: Show; filters: Filters; open: (device: string) => void }) {
   const state = useData('/api/security', params(filters));
-  const bars = (rows: any[], sub?: (r: any) => string | undefined) => rows.map((r) => ({ label: r.label, value: r.flows, sub: sub?.(r) }));
+  const bars = (rows: any[], sub?: (r: any) => string | undefined) => rows.map((r) => ({ label: r.label, value: r.flows, sub: sub?.(r), id: r.id ?? r.label }));
+  const blocked = { action: 'blocked' };
   return <><Inbound filters={filters} open={open} /><State state={state}>{(d) => <>
-    <Card title="What blocked it" note="Rules and reputation lists that stopped traffic."><Bars tone="bad" empty="Nothing blocked in this period." rows={bars(d.policies)} /></Card>
-    <Card title="Blocked from outside" note="Addresses that tried to get in."><Bars tone="bad" empty="No blocked attempts from outside." rows={bars(d.sources, (r) => countryName(r.country))} /></Card>
-    <Card title="What they tried to reach"><Bars tone="bad" empty="No blocked attempts from outside." rows={bars(d.targets, (r) => r.ports ? `ports ${r.ports.split(',').slice(0, 5).join(', ')}${r.ports.split(',').length > 5 ? '…' : ''}` : undefined)} /></Card>
-    <Card title="Your devices, blocked going out" note="Worth a look: one of your devices tried something the gateway stopped."><Bars tone="bad" empty="None of your devices were blocked." rows={bars(d.outbound)} /></Card>
-    <Card wide title="Threats" note="Intrusion prevention matches and anything the gateway rated medium or high risk."><Table empty="No threats in this period." rows={d.threats} columns={[
+    <Card title="What blocked it" note="Rules and reputation lists that stopped traffic. Choose any item on this page to see its connections."><Bars onPick={(q) => show({ ...blocked, ...(q !== 'Unnamed rule' && { q }) })} tone="bad" empty="Nothing blocked in this period." rows={bars(d.policies)} /></Card>
+    <Card title="Blocked from outside" note="Addresses that tried to get in."><Bars onPick={(q) => show({ ...blocked, kind: 'incoming', q })} tone="bad" empty="No blocked attempts from outside." rows={bars(d.sources, (r) => countryName(r.country))} /></Card>
+    <Card title="What they tried to reach"><Bars onPick={(device) => show({ ...blocked, kind: 'incoming', device })} tone="bad" empty="No blocked attempts from outside." rows={bars(d.targets, (r) => r.ports ? `ports ${r.ports.split(',').slice(0, 5).join(', ')}${r.ports.split(',').length > 5 ? '…' : ''}` : undefined)} /></Card>
+    <Card title="Your devices, blocked going out" note="Worth a look: one of your devices tried something the gateway stopped. Choose a device to see what."><Bars onPick={(device) => show({ ...blocked, kind: 'outgoing', device })} tone="bad" empty="None of your devices were blocked." rows={bars(d.outbound, (r) => r.policies?.replaceAll(',', ', '))} /></Card>
+    <Card wide title="Threats" note="Intrusion prevention matches and anything the gateway rated medium or high risk."><Table empty="No threats in this period." rows={d.threats} onRow={(r) => show({ device: r.device, action: r.action === 'blocked' ? 'blocked' : 'allowed', q: r.ip, at: String(r.time + 1) })} columns={[
       { label: 'Time', cell: (r) => dateTime(r.time) }, { label: 'Device', cell: (r) => r.name }, { label: 'Direction', cell: (r) => r.direction === 'incoming' ? '← from' : '→ to' },
       { label: 'Address', cell: (r) => <Remote ip={r.ip} domain={r.domain} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Reason', cell: (r) => <>{r.policy}<small>{r.threat}</small></> },
       { label: 'Risk', cell: (r) => r.risk }, { label: 'Result', cell: (r) => <Action value={r.action} /> }]} /></Card>
   </>}</State></>;
 }
 
-const KINDS = [['all', 'All traffic'], ['external', 'To the internet'], ['incoming', 'From the internet'], ['local', 'Device to device'], ['gateway', 'To the gateway'], ['multicast', 'Broadcast']];
-export function Log({ filters }: { filters: Filters }) {
-  const [text, setText] = useState(''), [q, setQ] = useState(''), [kind, setKind] = useState('all'), [action, setAction] = useState('all'), [before, setBefore] = useState<number[]>([]);
+const KINDS = [['all', 'All traffic'], ['external', 'To the internet'], ['incoming', 'From the internet'], ['outgoing', 'Started by your devices'], ['local', 'Device to device'], ['gateway', 'To the gateway'], ['multicast', 'Broadcast']];
+export function Log({ filters, view, clear }: { filters: Filters; view: LogView; clear: () => void }) {
+  const [text, setText] = useState(view.q ?? ''), [q, setQ] = useState(view.q ?? ''), [kind, setKind] = useState(view.kind ?? 'all'), [action, setAction] = useState(view.action ?? 'all'), [before, setBefore] = useState<number[]>([]);
   useEffect(() => { const t = setTimeout(() => setQ(text), 300); return () => clearTimeout(t); }, [text]);
   useEffect(() => setBefore([]), [q, kind, action, filters.range, filters.device]);
-  const state = useData('/api/flows', { ...params(filters), kind, action, ...(q && { q }), ...(before.length && { before: String(before.at(-1)) }) }, before.length ? 3_600_000 : 10_000);
+  const state = useData('/api/flows', { ...params(filters), kind, action, ...(q && { q }), ...((before.length || view.at) && { before: String(before.at(-1) ?? view.at) }) }, before.length ? 3_600_000 : 10_000);
   return <Card wide title="Connection log" note="Traffic between two devices on the same network usually stays on the switch, so the gateway only sees a little of it.">
+    {Object.keys(view).length > 0 && <p className="notice row"><span>Showing only the connections you chose{view.at && `, up to ${dateTime(Number(view.at))}`}. Anything older than the period selected above isn't included.</span><button onClick={clear}>Show everything</button></p>}
     <div className="filters"><input type="search" placeholder="Search device, DNS name, IP, port, app or country code" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
       <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Traffic type">{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Result"><option value="all">Allowed and blocked</option><option value="allowed">Allowed</option><option value="blocked">Blocked</option></select></div>
@@ -81,7 +85,7 @@ export function Log({ filters }: { filters: Filters }) {
       { label: 'Time', cell: (r) => <span title={dateTime(r.time)}>{filters.range === '1h' ? clock(r.time) : dateTime(r.time)}</span> }, { label: 'Device', cell: (r) => <>{r.name}<small>{r.device_ip}</small></> },
       { label: '', cell: (r) => r.direction === 'incoming' ? '←' : '→' }, { label: 'Other end', cell: (r) => <Remote ip={r.remote_ip} domain={r.domain} inferred={r.inferred} name={r.remote_name} /> },
       { label: 'Country', cell: (r) => r.country ? countryName(r.country) : '' }, { label: 'Service', cell: (r) => <>{r.app ?? r.service ?? ''}<small>{r.protocol}{r.port ? `/${r.port}` : ''}</small></> },
-      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Result', cell: (r) => <Action value={r.action} /> }]} />
+      { label: 'Times', right: true, cell: (r) => num(r.count) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Result', cell: (r) => <><Action value={r.action} />{(r.threat || r.policy && r.action === 'blocked') && <small>{r.policy}{r.threat && <> {r.threat}</>}</small>}</> }]} />
       <p className="foot buttons">{before.length > 0 && <button onClick={() => setBefore(before.slice(0, -1))}>Newer</button>}{d.rows.length === 200 && <button onClick={() => setBefore([...before, d.rows.at(-1).time])}>Older</button>}</p></>}</State>
   </Card>;
 }

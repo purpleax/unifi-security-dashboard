@@ -39,6 +39,8 @@ export function openDb(dir: string) {
   const has = (table: string, column: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === column);
   if (!has('flows', 'up')) db.exec('ALTER TABLE flows ADD COLUMN up INTEGER');
   if (!has('alerts', 'device')) db.exec('ALTER TABLE alerts ADD COLUMN device TEXT; ALTER TABLE alerts ADD COLUMN signals TEXT');
+  // Threat alerts made before alerts recorded their device still carry it in their id.
+  db.exec("UPDATE alerts SET device = substr(id, 8, 17) WHERE kind = 'threat' AND device IS NULL AND id GLOB 'threat:??:??:??:??:??:??:*'");
   if (getMeta(db, 'uploads_since') === undefined) setMeta(db, 'uploads_since', Date.now());
   return db;
 }
@@ -73,5 +75,5 @@ export function saveFlows(db: Db, rows: Flow[]): Flow[] {
 
 export const getMeta = (db: Db, key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as any)?.value as string | undefined;
 export const setMeta = (db: Db, key: string, value: string | number) => void db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(key, String(value));
-export const addAlert = (db: Db, a: { id: string; time: number; kind: string; severity: string; title: string; detail: string }) =>
-  void db.prepare('INSERT OR IGNORE INTO alerts (id, time, kind, severity, title, detail) VALUES (?, ?, ?, ?, ?, ?)').run(a.id, a.time, a.kind, a.severity, a.title, a.detail);
+export const addAlert = (db: Db, a: { id: string; time: number; kind: string; severity: string; title: string; detail: string; device?: string }) =>
+  void db.prepare('INSERT OR IGNORE INTO alerts (id, time, kind, severity, title, detail, device) VALUES (?, ?, ?, ?, ?, ?, ?)').run(a.id, a.time, a.kind, a.severity, a.title, a.detail, a.device ?? null);

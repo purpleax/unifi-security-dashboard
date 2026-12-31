@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api, BadRequest, RANGES } from './api.ts';
-import { liveSince, publish, saveDevices, saveWan } from './collector.ts';
+import { ANSWER_LIMIT, liveSince, publish, readFlows, saveDevices, saveWan } from './collector.ts';
 import { openDb, saveFlows } from './db.ts';
 import { fillTemplate, siteOf, toRow } from './flow.ts';
 
@@ -116,4 +116,35 @@ test('live feed only sends connections the page has not had yet', () => {
   assert.equal(got.length, 1);
   assert.equal(liveSince(seq).rows.length, 0);
   assert.equal(liveSince(seq + 50).rows.length, 1, 'a restarted server starts again from the beginning');
+});
+
+test('every blocked count on the security page can be opened in the log', () => {
+  const db = openDb(':memory:'), region = [{ type: 'PROTECTION', name: 'Region Blocking' }];
+  saveFlows(db, [
+    toRow(raw({ id: '1', action: 'blocked', count: 7, policies: region }))!, toRow(raw({ id: '2', action: 'blocked', policies: region, destination: { ip: '192.168.2.9' } }))!, toRow(raw({ id: '3' }))!,
+    toRow(raw({ id: '4', action: 'blocked', policies: region, direction: 'incoming', source: { ip: '8.8.4.4', mac: undefined, client_name: undefined }, destination: { ...laptop, port: 22 } }))!,
+  ]);
+  const s = get(db, '/api/security'), total = (q: string) => get(db, '/api/flows', q).rows.reduce((n: number, r: any) => n + r.count, 0);
+  assert.deepEqual([s.outbound[0].id, s.outbound[0].flows, s.outbound[0].policies], ['aa', 8, 'Region Blocking']);
+  assert.equal(total('action=blocked&kind=outgoing&device=aa'), s.outbound[0].flows);
+  assert.equal(total('action=blocked&kind=incoming&device=aa'), s.targets[0].flows);
+  assert.equal(total('action=blocked&kind=incoming&q=8.8.4.4'), s.sources[0].flows);
+  assert.equal(total('action=blocked&q=Region+Blocking'), s.policies[0].flows);
+});
+
+test('reads past the gateway answer limit and asks for blocked connections separately', async () => {
+  // Behaves like the gateway: newest first, cut off at the limit, blocked left out of long unfiltered reads.
+  const all = Array.from({ length: 12_000 }, (_, i) => ({ id: i, time: NOW - i * 5000, action: i % 40 ? 'allowed' : 'blocked' }));
+  const asked: any[] = [], got = new Set<number>();
+  const read = async (from: number, to: number, onRows: (rows: any[]) => void, extra: any) => {
+    asked.push(extra.action?.[0]);
+    onRows(all.filter((f) => f.time >= from && f.time <= to && (extra.action ? extra.action[0] === f.action : f.action === 'allowed' || to - from < 16 * 60_000)).slice(0, ANSWER_LIMIT));
+  };
+  await readFlows(read, NOW - 24 * H, NOW, (rows) => rows.forEach((r) => got.add(r.id)));
+  assert.equal(got.size, all.length);
+  assert.deepEqual(asked, ['blocked', 'allowed', 'allowed', 'allowed']);
+  asked.length = 0;
+  await readFlows(read, NOW - 120_000, NOW, () => {});
+  assert.deepEqual(asked, [undefined], 'the live check stays a single request');
+  await readFlows(async (_, to, onRows) => onRows(Array(ANSWER_LIMIT).fill({ time: to })), 0, NOW, () => {}); // must not loop for ever
 });

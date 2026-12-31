@@ -50,7 +50,7 @@ function App() {
         {view.page === 'dns' && <Dns filters={filters} />}
         {view.page === 'devices' && (view.device ? <Profile key={view.device} id={view.device} go={go} /> : <Devices filters={filters} open={(device) => go({ device })} />)}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}
-        {view.page === 'security' && <Security filters={filters} />}
+        {view.page === 'security' && <Security filters={filters} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'log' && <Log filters={filters} />}
       </div>
     </main>

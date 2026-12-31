@@ -2,6 +2,7 @@ import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
 import { behaviour, profile } from './behaviour.ts';
+import { inbound } from './inbound.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
 const HOUR = 3_600_000;
@@ -110,6 +111,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       if (!device) throw new BadRequest('Choose a device');
       return profile(db, device, now);
     }
+    case '/api/inbound': return inbound(db, since, device);
     case '/api/security': {
       const blocked = `${FROM} WHERE ${where} AND f.action = 'blocked'`;
       const count = 'sum(f.count) flows, max(f.time) last';

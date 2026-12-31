@@ -2,6 +2,7 @@ import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged } from './gateway.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
+import { waysIn } from './inbound.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
 const countries = countryData as unknown as Record<string, [string, number, number, number]>;
@@ -162,6 +163,15 @@ async function collectApps(db: Db) {
   }
 }
 
+// Everything that can let the internet in: UPnP, port forwards and firewall rules.
+async function collectWaysIn(db: Db) {
+  const [settings, forwards, policies, zones] = await Promise.all([
+    fetchOk('GET', `${NET}/api/s/default/get/setting/usg`), fetchOk('GET', `${NET}/api/s/default/rest/portforward`),
+    fetchOk('GET', `${V2}/firewall-policies`), fetchOk('GET', `${V2}/firewall/zone`),
+  ]);
+  setMeta(db, 'ways_in', JSON.stringify(waysIn(settings, forwards, policies, zones, Date.now())));
+}
+
 function prune(db: Db) {
   const cutoff = Date.now() - RETENTION;
   for (const table of ['flows', 'wan', 'alerts']) db.prepare(`DELETE FROM ${table} WHERE time < ?`).run(cutoff);
@@ -186,6 +196,7 @@ export function startCollector(db: Db) {
   every(MIN, () => run('devices', () => collectDevices(db)));
   every(DAY, () => run('home country', () => collectHome(db)));
   every(DAY, () => run('app names', () => collectApps(db)));
+  every(HOUR, () => run('ways in', () => collectWaysIn(db)));
   every(5 * MIN, () => run('security log', async () => {
     const now = Date.now();
     await collectSecurityLog(db, Number(getMeta(db, 'log_until') ?? now - 30 * DAY) - 15 * MIN, now);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters } from './lib';
+import { Inbound } from './Inbound';
 import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
 export function Overview({ filters, status, dismiss, expected, open }: { filters: Filters; status: any; dismiss: (id?: string) => void; expected: (alert: any) => void; open: (device: string) => void }) {
@@ -51,10 +52,10 @@ export function Devices({ filters, open }: { filters: Filters; open: (id: string
       { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
 }
 
-export function Security({ filters }: { filters: Filters }) {
+export function Security({ filters, open }: { filters: Filters; open: (device: string) => void }) {
   const state = useData('/api/security', params(filters));
   const bars = (rows: any[], sub?: (r: any) => string | undefined) => rows.map((r) => ({ label: r.label, value: r.flows, sub: sub?.(r) }));
-  return <State state={state}>{(d) => <>
+  return <><Inbound filters={filters} open={open} /><State state={state}>{(d) => <>
     <Card title="What blocked it" note="Rules and reputation lists that stopped traffic."><Bars tone="bad" empty="Nothing blocked in this period." rows={bars(d.policies)} /></Card>
     <Card title="Blocked from outside" note="Addresses that tried to get in."><Bars tone="bad" empty="No blocked attempts from outside." rows={bars(d.sources, (r) => countryName(r.country))} /></Card>
     <Card title="What they tried to reach"><Bars tone="bad" empty="No blocked attempts from outside." rows={bars(d.targets, (r) => r.ports ? `ports ${r.ports.split(',').slice(0, 5).join(', ')}${r.ports.split(',').length > 5 ? '…' : ''}` : undefined)} /></Card>
@@ -63,7 +64,7 @@ export function Security({ filters }: { filters: Filters }) {
       { label: 'Time', cell: (r) => dateTime(r.time) }, { label: 'Device', cell: (r) => r.name }, { label: 'Direction', cell: (r) => r.direction === 'incoming' ? '← from' : '→ to' },
       { label: 'Address', cell: (r) => <Remote ip={r.ip} domain={r.domain} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Reason', cell: (r) => <>{r.policy}<small>{r.threat}</small></> },
       { label: 'Risk', cell: (r) => r.risk }, { label: 'Result', cell: (r) => <Action value={r.action} /> }]} /></Card>
-  </>}</State>;
+  </>}</State></>;
 }
 
 const KINDS = [['all', 'All traffic'], ['external', 'To the internet'], ['incoming', 'From the internet'], ['local', 'Device to device'], ['gateway', 'To the gateway'], ['multicast', 'Broadcast']];

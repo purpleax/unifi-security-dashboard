@@ -84,7 +84,7 @@ test('search treats wildcards as text, and bad filters are refused', () => {
 
 test('every endpoint works on an empty database, for every range', () => {
   const db = openDb(':memory:');
-  for (const p of ['status', 'overview', 'map', 'destination', 'dns', 'new', 'devices', 'security', 'flows'])
+  for (const p of ['status', 'overview', 'map', 'destination', 'dns', 'new', 'devices', 'security', 'inbound', 'flows'])
     for (const r of Object.keys(RANGES)) assert.ok(get(db, `/api/${p}`, `range=${r}&device=aa`));
   assert.equal(get(db, '/api/nope'), undefined);
 });

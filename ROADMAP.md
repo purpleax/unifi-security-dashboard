@@ -17,7 +17,7 @@ Later stages need to tell a known service from an unknown address.
 
 - [x] Show the right country on the Connections page when a site uses several
 - [x] Network owner for each outside address
-- [ ] Match outside addresses against public lists of known malicious ones
+- [x] Match outside addresses against public lists of known malicious ones
 
 ## 2. Spot suspicious patterns
 

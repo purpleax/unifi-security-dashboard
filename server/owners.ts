@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { download, replaceFile } from './download.ts';
 
 // Who runs each outside address, from the public-domain IPtoASN list. The whole list is
 // downloaded and searched here, so the addresses your devices contact are never sent out.
@@ -77,21 +78,9 @@ export function ownerOf(ip: string): string | null {
   return owner;
 }
 
-async function download() {
-  const res = await fetch(SOURCE, { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const part of res.body) {
-    if ((size += part.length) > MAX_BYTES) throw new Error('the owner list is too large');
-    parts.push(part);
-  }
-  return Buffer.concat(parts);
-}
-
 // Loads the saved list, and fetches a new one when it is a week old. A bad download never
 // replaces a good list. Returns true when the owners changed.
-export async function keepOwners(dir: string, now = Date.now(), get: () => Promise<Uint8Array> = download, least?: number) {
+export async function keepOwners(dir: string, now = Date.now(), get: () => Promise<Uint8Array> = () => download(SOURCE, MAX_BYTES), least?: number) {
   const file = join(dir, 'ip-owners.tsv.gz');
   let changed = false;
   if (!v4 && existsSync(file)) {
@@ -100,8 +89,7 @@ export async function keepOwners(dir: string, now = Date.now(), get: () => Promi
   if (v4 && existsSync(file) && now - statSync(file).mtimeMs < WEEK) return changed;
   const gz = await get();
   loadOwners(gz, least);
-  writeFileSync(`${file}.new`, gz);
-  renameSync(`${file}.new`, file);
+  replaceFile(file, gz);
   return true;
 }
 export const forgetOwners = () => { v4 = v6 = undefined; names = []; known.clear(); };

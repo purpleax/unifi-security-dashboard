@@ -44,3 +44,4 @@ button.link { border: 0; padding: 0; background: none; color: var(--series); tex
 .end { justify-content: flex-end; flex-wrap: nowrap; } .end button { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 .tiles b.fit { font-size: 18px; line-height: 39px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .remote small { display: block; }
+.tag.listed { margin-left: 6px; }

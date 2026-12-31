@@ -14,7 +14,7 @@ const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 da
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
   return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
-    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
+    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
 }
 
 function App() {
@@ -51,7 +51,7 @@ function App() {
     <main>
       {error && <p className="notice bad">The dashboard server isn't answering: {error}</p>}
       {status?.backfilling && <p className="notice">Loading earlier history from the gateway. Totals will keep rising until it finishes.</p>}
-      {failing.map(([name, s]) => <p key={name} className="notice bad">{name === 'network owners' ? `Can't update the list of network owners: ${s.error}. Trying again within the hour.` : `Can't read ${name} from the gateway: ${s.error}.`} {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
+      {failing.map(([name, s]) => <p key={name} className="notice bad">{name.startsWith('threat list') ? `Problem with the ${name.slice(12)} threat list: ${s.error}. Any earlier copy is still in use.` : name === 'network owners' ? `Can't update the list of network owners: ${s.error}. Trying again within the hour.` : `Can't read ${name} from the gateway: ${s.error}.`} {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
       <div className="grid">
         {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'live' && <LiveMap filters={filters} />}

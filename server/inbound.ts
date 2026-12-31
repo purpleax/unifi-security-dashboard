@@ -11,7 +11,7 @@ const USUAL: Record<string, string> = {
 };
 
 export interface Source {
-  protocol: string; port: number | null; ip: string; owner: string | null; country: string | null; domain: string | null; flows: number; bytes: number; sent: number | null;
+  protocol: string; port: number | null; ip: string; owner: string | null; listed: string | null; country: string | null; domain: string | null; flows: number; bytes: number; sent: number | null;
   first: number; last: number; policy: string | null; devices: { id: string; name: string }[]; certain: boolean;
 }
 
@@ -19,7 +19,7 @@ export interface Source {
 // device they reach. A device that also talks to the same outside address is the
 // likely target; failing that, whichever device most of that port's traffic points to.
 export function inbound(db: Db, since: number, device: string | null) {
-  const rows = db.prepare(`SELECT f.protocol, f.port, f.remote_ip ip, ip_owner(f.remote_ip) owner, f.device, coalesce(d.name, f.device_name) name, min(f.country) country, n.domain, sum(f.count) flows,
+  const rows = db.prepare(`SELECT f.protocol, f.port, f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, NULL) listed, f.device, coalesce(d.name, f.device_name) name, min(f.country) country, n.domain, sum(f.count) flows,
       sum(f.bytes) bytes, CASE WHEN count(f.up) = count(*) THEN sum(f.up) END sent, min(f.time) first, max(f.time) last, max(f.policy) policy
     FROM flows f LEFT JOIN devices d ON d.mac = f.device LEFT JOIN ip_names n ON n.ip = f.remote_ip
     WHERE f.time >= ? AND f.kind = 'external' AND f.direction = 'incoming' AND f.action <> 'blocked'

@@ -4,6 +4,7 @@ import { resolverName } from './flow.ts';
 import { behaviour, profile } from './behaviour.ts';
 import { bypasses } from './dns.ts';
 import { ownerOf } from './owners.ts';
+import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
 import { inbound } from './inbound.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
@@ -90,6 +91,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       return {
         seq, home: JSON.parse(getMeta(db, 'home') ?? 'null'),
         rows: rows.map((r) => ({
+          listed: listedOn(r.remote_ip, r.domain ?? (names.get(r.remote_ip) as any)?.domain ?? null),
           seq: r.seq, time: r.time, device: r.device, name: (label.get(r.device) as any)?.name ?? r.device_name, ip: r.remote_ip, owner: ownerOf(r.remote_ip),
           domain: r.domain ?? resolverName(r.remote_ip) ?? (names.get(r.remote_ip) as any)?.domain ?? null, inferred: !r.domain && !resolverName(r.remote_ip), country: r.country,
           direction: r.direction, action: r.action, protocol: r.protocol, port: r.port, bytes: r.bytes,
@@ -101,7 +103,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       const p = [...base, dest];
       const cond = `${FROM} WHERE ${where} AND ${OUTBOUND} AND ${key} = ?`;
       return {
-        ips: all(`SELECT f.remote_ip ip, ip_owner(f.remote_ip) owner, coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country,
+        ips: all(`SELECT f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country,
           group_concat(DISTINCT f.protocol || '/' || coalesce(f.port, '-')) ports, sum(f.count) flows, sum(f.bytes) bytes, max(f.time) last
           ${cond} GROUP BY f.remote_ip, 2 ORDER BY flows DESC LIMIT 100`, ...p),
         devices: all(`SELECT f.device id, ${NAME} name, sum(f.count) flows, sum(f.bytes) bytes, min(f.time) first, max(f.time) last ${cond} GROUP BY f.device ORDER BY flows DESC`, ...p),
@@ -142,7 +144,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         destinations: all(`SELECT ${GROUPS.site} dest, ${sums}, count(DISTINCT f.device) devices, ${COUNTRY}, ${OWNER} ${FROM} WHERE ${sent} GROUP BY dest HAVING up > 0 ORDER BY up DESC LIMIT 12`, ...base),
         pairs: all(`SELECT f.device, ${NAME} name, ${GROUPS.site} dest, ${sums}, ${COUNTRY}, ${OWNER}, max(f.direction = 'incoming') asked
           ${FROM} WHERE ${sent} GROUP BY f.device, dest HAVING up > 0 ORDER BY up DESC LIMIT 100`, ...base),
-        largest: all(`SELECT f.id, f.time, f.duration, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, f.direction,
+        largest: all(`SELECT f.id, f.time, f.duration, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, f.direction,
           f.protocol, f.port, a.name app, f.up ${FROM} WHERE ${sent} AND f.up >= 1000000 ORDER BY f.up DESC LIMIT 20`, ...base),
       };
     }
@@ -151,11 +153,12 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       const blocked = `${FROM} WHERE ${where} AND f.action = 'blocked'`;
       const count = 'sum(f.count) flows, max(f.time) last';
       return {
+        listed: listedSeen(db, since, device),
         policies: all(`SELECT coalesce(f.policy, 'Unnamed rule') label, ${count} ${blocked} GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         sources: all(`SELECT f.remote_ip label, ip_owner(f.remote_ip) owner, min(f.country) country, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         targets: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.port) ports, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
         outbound: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.policy) policies, ${count} ${blocked} AND f.direction <> 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
-        threats: all(`SELECT f.time, f.direction, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, coalesce(f.domain, n.domain) domain, f.country, f.port, f.policy, f.threat, f.threat_category, f.risk, f.action
+        threats: all(`SELECT f.time, f.direction, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, coalesce(f.domain, n.domain) domain, f.country, f.port, f.policy, f.threat, f.threat_category, f.risk, f.action
           ${FROM} WHERE ${where} AND (f.threat IS NOT NULL OR f.risk IN ('medium', 'high')) ORDER BY f.time DESC LIMIT 200`, ...base),
       };
     }
@@ -177,9 +180,11 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       }
       const dns = q.get('dns');
       if (dns) { cond.push("f.kind = 'external' AND f.direction <> 'incoming' AND f.port IN (53, 853, 443) AND dns_provider(f.remote_ip, f.port, f.domain) = ?"); p.push(dns); }
+      const listed = pick('listed', ['', ...LISTS.map((l) => l.name)], '');
+      if (listed) { cond.push(`${REACHED} AND listed(f.remote_ip, f.domain) = ?`); p.push(listed); }
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
-      return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, ip_owner(f.remote_ip) owner, f.remote_name,
+      return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, f.remote_name,
           coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, a.name app, f.bytes, f.up, f.count, f.policy, f.threat
         ${FROM} WHERE ${cond.join(' AND ')} ORDER BY f.time DESC LIMIT 200`, ...p) };
     }

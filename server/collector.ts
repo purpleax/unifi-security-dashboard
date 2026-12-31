@@ -5,6 +5,7 @@ import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './d
 import { checkDns, chosenDns } from './dns.ts';
 import { keepOwners } from './owners.ts';
 import { refreshBlocked, threatAlerts } from './threats.ts';
+import { keepList, listedAlerts, LISTS, recheckListed } from './threatlists.ts';
 import { waysIn } from './inbound.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
@@ -83,6 +84,7 @@ async function collectFlows(db: Db, from: number, to: number) {
     const fresh = saveFlows(db, rows);
     if (!backfilling) publish(fresh);
     threatAlerts(db, rows);
+    listedAlerts(db, rows);
   });
 }
 
@@ -217,6 +219,9 @@ export function startCollector(db: Db) {
   every(DAY, () => run('app names', () => collectApps(db)));
   every(HOUR, () => run('DNS settings', () => collectChosenDns(db)));
   if (process.env.NETWORK_OWNERS !== 'off') every(HOUR, () => run('network owners', async () => { if (await keepOwners(dataDir)) refreshBlocked(db); }));
+  if (process.env.THREAT_LISTS !== 'off') every(HOUR, async () => {
+    for (const list of LISTS) await run(`threat list ${list.name}`, () => keepList(list, dataDir, () => recheckListed(db)));
+  });
   every(HOUR, () => run('ways in', () => collectWaysIn(db)));
   every(5 * MIN, () => run('security log', async () => {
     const now = Date.now();

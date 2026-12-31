@@ -11,10 +11,15 @@ export function State({ state, children }: { state: { data: any; error: string |
   return <Empty>{state.error ? `Can't load this: ${state.error}` : 'Loading…'}</Empty>;
 }
 
-export const Remote = ({ ip, domain, inferred, name, owner }: { ip: string; owner?: string | null; domain?: string | null; inferred?: unknown; name?: string | null }) => {
+// IPsum only says other people have reported the address, so it is never shown as a warning.
+export const Listed = ({ on }: { on: string }) => on === 'IPsum'
+  ? <span className="tag listed" title="On three or more public lists of reported addresses. Often a scanner. Not proof of a problem by itself.">On IPsum</span>
+  : <span className="tag bad listed" title={on === 'HaGeZi' ? 'A name on HaGeZi\'s list of malicious sites' : 'Part of a network Spamhaus says is run by criminals or hijacked'}>! On {on}</span>;
+
+export const Remote = ({ ip, domain, inferred, name, owner, listed }: { ip: string; listed?: string | null; owner?: string | null; domain?: string | null; inferred?: unknown; name?: string | null }) => {
   const label = domain ?? name;
   return <span className="remote">{label && <b>{label}</b>}<code>{ip}</code>
-    {domain && inferred ? <i title="This connection had no name. Another connection to the same address did, so this is a likely match.">likely</i> : null}{owner && <small>{owner}</small>}</span>;
+    {domain && inferred ? <i title="This connection had no name. Another connection to the same address did, so this is a likely match.">likely</i> : null}{listed && <Listed on={listed} />}{owner && <small>{owner}</small>}</span>;
 };
 export const Action = ({ value }: { value: string }) => value === 'blocked'
   ? <span className="tag bad">✕ Blocked</span> : <span className="tag">Allowed</span>;

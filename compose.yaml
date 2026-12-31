@@ -14,6 +14,7 @@ services:
       HOME_LOCATION: ${HOME_LOCATION:-}
       TZ: ${TZ:-UTC}
       NETWORK_OWNERS: ${NETWORK_OWNERS:-on}
+      THREAT_LISTS: ${THREAT_LISTS:-on}
     volumes:
       - data:/data
     read_only: true

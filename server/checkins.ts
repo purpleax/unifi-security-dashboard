@@ -74,7 +74,13 @@ export function checkCheckins(db: Db, now = Date.now()) {
   const first = getMeta(db, 'checkins_since') === undefined;
   const past: Found[] = [];
   // The first time, look back over what is already stored so that old check-ins aren't taken for new ones.
-  if (first) { const rows = read(db, now - 30 * DAY, now); for (let end = now - 30 * DAY + DAY; end < now; end += DAY / 2) past.push(...search(rows.filter((r) => r.start >= end - DAY && r.start < end))); }
+  if (first) {
+    const seen = new Map<string, number>(), key = (r: any) => `${r.device} ${r.dest}`;
+    const all = read(db, now - 30 * DAY, now);
+    for (const r of all) seen.set(key(r), (seen.get(key(r)) ?? 0) + 1);
+    const rows = all.filter((r) => seen.get(key(r))! >= LEAST);
+    for (let end = now - 30 * DAY + DAY; end < now; end += DAY / 2) past.push(...search(rows.filter((r) => r.start >= end - DAY && r.start < end)));
+  }
   const found = findCheckins(db, now);
   transaction(db, () => {
     for (const f of past) store(f, false, false);

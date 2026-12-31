@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { api, BadRequest, RANGES } from './api.ts';
 import { ANSWER_LIMIT, liveSince, publish, readFlows, saveDevices, saveWan } from './collector.ts';
-import { openDb, saveFlows } from './db.ts';
+import { FLOW_COLUMNS, openDb, saveFlows } from './db.ts';
 import { fillTemplate, siteOf, toRow } from './flow.ts';
 
 const NOW = 1_800_000_000_000, H = 3_600_000;
@@ -179,4 +182,19 @@ test('the map names the country most connections went to, across all devices', (
   const { links } = get(db, '/api/map'), of = (dest: string) => links.filter((l: any) => l.dest === dest).map((l: any) => [l.country, l.countries]);
   assert.deepEqual(of('example.org'), [['US', 2], ['US', 2]]);
   assert.deepEqual(of('example.net'), [[null, 0]]);
+});
+
+test('a history stored in the old order is rewritten once, with nothing lost', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'order-'));
+  try {
+    const first = openDb(dir), rows = [3, 1, 2].map((h, i) => toRow(raw({ id: `r${i}`, time: NOW - h * H }))!);
+    saveFlows(first, rows);
+    first.exec(`CREATE TABLE f2 (${FLOW_COLUMNS.map((c) => `${c} ${c === 'id' ? 'TEXT PRIMARY KEY' : ''}`)}) WITHOUT ROWID; INSERT INTO f2 (${FLOW_COLUMNS}) SELECT ${FLOW_COLUMNS} FROM flows; DROP TABLE flows; ALTER TABLE f2 RENAME TO flows`);
+    first.close();
+    const db = openDb(dir), read = () => db.prepare(`SELECT ${FLOW_COLUMNS} FROM flows ORDER BY rowid`).all().map((r) => ({ ...r }));
+    assert.deepEqual(read(), rows.toSorted((a, b) => a.time - b.time).map((r) => Object.fromEntries(FLOW_COLUMNS.map((c) => [c, r[c]]))));
+    assert.equal((db.prepare("SELECT count(*) n FROM sqlite_master WHERE type = 'index' AND name LIKE 'flows_%'").get() as any).n, 3);
+    saveFlows(db, rows); assert.equal(read().length, 3, 'reading the same connection again still updates it');
+    db.close(); openDb(dir).close();
+  } finally { rmSync(dir, { recursive: true }); }
 });

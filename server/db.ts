@@ -13,13 +13,14 @@ export const FLOW_COLUMNS = ['id', 'time', 'duration', 'count', 'kind', 'directi
 export function openDb(dir: string) {
   if (dir !== ':memory:') mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(dir === ':memory:' ? dir : join(dir, 'history.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY');
+  storeInTimeOrder(db);
   db.exec(`
-    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS flows (
       id TEXT PRIMARY KEY, time INTEGER NOT NULL, duration INTEGER, count INTEGER, kind TEXT, direction TEXT, action TEXT, risk TEXT,
       protocol TEXT, port INTEGER, service TEXT, device TEXT, device_name TEXT, device_ip TEXT, device_network TEXT,
       remote_ip TEXT, remote_name TEXT, domain TEXT, site TEXT, country TEXT, app INTEGER, bytes INTEGER,
-      policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT, up INTEGER) WITHOUT ROWID;
+      policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT, up INTEGER);
     CREATE INDEX IF NOT EXISTS flows_time ON flows (time);
     CREATE INDEX IF NOT EXISTS flows_device ON flows (device, time);
     CREATE INDEX IF NOT EXISTS flows_remote ON flows (remote_ip, time);
@@ -55,6 +56,21 @@ export function openDb(dir: string) {
   return db;
 }
 export type Db = ReturnType<typeof openDb>;
+
+// Connections used to be stored in order of their random id, so reading a period meant one
+// lookup per connection, several times slower than reading them in a row. Rewrites them once.
+function storeInTimeOrder(db: DatabaseSync) {
+  const old = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'flows'").get() as any)?.sql as string | undefined;
+  if (!old || !/WITHOUT ROWID/i.test(old)) return;
+  const count = (table: string) => (db.prepare(`SELECT count(*) n FROM ${table}`).get() as any).n as number;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec(old.replace(/^CREATE TABLE\s+"?flows"?/i, 'CREATE TABLE flows_new').replace(/\)\s*WITHOUT ROWID\s*$/i, ')'));
+    db.exec('INSERT INTO flows_new SELECT * FROM flows ORDER BY time');
+    if (count('flows_new') !== count('flows')) throw new Error('some connections were not copied');
+    db.exec('DROP TABLE flows; ALTER TABLE flows_new RENAME TO flows; COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
 
 export function transaction<T>(db: Db, work: () => T): T {
   db.exec('BEGIN');

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { gunzip, gunzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { setImmediate as breathe } from 'node:timers/promises';
 import { download, replaceFile } from './download.ts';
 
 // Who runs each outside address, from the public-domain IPtoASN list. The whole list is
@@ -28,15 +30,20 @@ function number6(ip: string) {
   return [...left, ...Array(Math.max(0, missing)).fill('0'), ...right].slice(0, 4).reduce((n, part) => n << 16n | BigInt(`0x${part || 0}`), 0n);
 }
 
-export function loadOwners(gz: Uint8Array, least = 300_000) {
-  const data = gunzipSync(gz, { maxOutputLength: 400_000_000 });
+const LIMIT = { maxOutputLength: 400_000_000 };
+export function loadOwners(gz: Uint8Array, least?: number) { for (const _ of read(gunzipSync(gz, LIMIT), least)); }
+// The same, a little at a time. In one go it would hold up everything else for seconds on a slow machine.
+async function loadGently(gz: Uint8Array, least?: number) { for (const _ of read(await promisify(gunzip)(gz, LIMIT) as Buffer, least)) await breathe(); }
+
+function* read(data: Buffer, least = 300_000) {
   let lines = 1;
   for (let at = data.indexOf(10); at >= 0; at = data.indexOf(10, at + 1)) lines++;
   const a = { start: new Uint32Array(lines), end: new Uint32Array(lines), name: new Uint32Array(lines) };
   const b = { start: new BigUint64Array(lines), end: new BigUint64Array(lines), name: new Uint32Array(lines) };
   const list: string[] = [], index = new Map<string, number>();
-  let n4 = 0, n6 = 0;
+  let n4 = 0, n6 = 0, done = 0;
   for (let at = 0; at < data.length;) {
+    if (++done % 5_000 === 0) yield;
     // Read a line at a time: pieces cut from one big string would keep all of it in memory.
     let stop = data.indexOf(10, at);
     if (stop < 0) stop = data.length;
@@ -84,11 +91,11 @@ export async function keepOwners(dir: string, now = Date.now(), get: () => Promi
   const file = join(dir, 'ip-owners.tsv.gz');
   let changed = false;
   if (!v4 && existsSync(file)) {
-    try { loadOwners(readFileSync(file), least); changed = true; } catch (e: any) { console.error(`network owners: saved list unusable (${e.message})`); }
+    try { await loadGently(readFileSync(file), least); changed = true; } catch (e: any) { console.error(`network owners: saved list unusable (${e.message})`); }
   }
   if (v4 && existsSync(file) && now - statSync(file).mtimeMs < WEEK) return changed;
   const gz = await get();
-  loadOwners(gz, least);
+  await loadGently(gz, least);
   replaceFile(file, gz);
   return true;
 }

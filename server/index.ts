@@ -1,3 +1,4 @@
+import { setImmediate as breathe } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -29,6 +30,7 @@ function allowed(header = '') {
   return timingSafeEqual(digest(given.slice(given.indexOf(':') + 1)), digest(password));
 }
 
+let turn: Promise<unknown> = Promise.resolve();
 const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -64,7 +66,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
     if (url.pathname.startsWith('/api/')) {
-      const body = api(db, url.pathname, url.searchParams);
+      // One at a time, with a pause between, so a page full of questions can't hold up reading the gateway.
+      const answer = turn.catch(() => {}).then(() => breathe()).then(() => api(db, url.pathname, url.searchParams));
+      turn = answer;
+      const body = await answer;
       return body === undefined ? json(404, { error: 'Not found' }) : json(200, body);
     }
     const file = normalize(join(dist, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));

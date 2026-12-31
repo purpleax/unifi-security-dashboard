@@ -20,6 +20,9 @@ const NAME = "coalesce(d.name, f.device_name)";
 // Only what the device's own traffic did, not attempts from outside.
 const OUTBOUND = "f.kind = 'external' AND f.direction <> 'incoming'";
 
+// Every open page asks for this list every few seconds, and it hardly changes.
+const deviceLists = new WeakMap<Db, { at: number; rows: any[] }>();
+
 export class BadRequest extends Error {}
 
 export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()): unknown {
@@ -37,6 +40,13 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
   const where = `f.time >= ?${device ? ' AND f.device = ?' : ''}`;
   const base: (string | number)[] = device ? [since, device] : [since];
 
+  const recentDevices = (load: () => any[]) => {
+    const kept = deviceLists.get(db);
+    if (kept && Math.abs(now - kept.at) < 60_000) return kept.rows;
+    const rows = load();
+    deviceLists.set(db, { at: now, rows });
+    return rows;
+  };
   const stepFor = () => [60_000, 300_000, 900_000, HOUR, 6 * HOUR, 24 * HOUR, 168 * HOUR].find((s) => span / s <= 72)!;
 
   switch (path) {
@@ -45,8 +55,8 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       return {
         now, wan, sources, backfilling, flowsUntil: Number(getMeta(db, 'flows_until') ?? 0), oldest: one('SELECT min(time) t FROM flows').t,
         alerts: all('SELECT * FROM alerts WHERE dismissed = 0 ORDER BY time DESC LIMIT 100'),
-        devices: all(`SELECT device id, ${NAME} name FROM (SELECT DISTINCT device, device_name FROM flows WHERE time >= ?) f LEFT JOIN devices d ON d.mac = f.device
-          GROUP BY device ORDER BY name COLLATE NOCASE`, now - RANGES['30d']!),
+        devices: recentDevices(() => all(`SELECT device id, ${NAME} name FROM (SELECT DISTINCT device, device_name FROM flows WHERE time >= ?) f LEFT JOIN devices d ON d.mac = f.device
+          GROUP BY device ORDER BY name COLLATE NOCASE`, now - RANGES['30d']!)),
       };
     }
     case '/api/overview': {

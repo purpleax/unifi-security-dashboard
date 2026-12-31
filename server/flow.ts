@@ -65,6 +65,7 @@ export const fillTemplate = (text: string, params: Record<string, any> = {}) =>
 const RESOLVERS: [string, string][] = [
   ['8.8.8.8', 'Google DNS'], ['8.8.4.4', 'Google DNS'], ['2001:4860:4860:', 'Google DNS'], ['1.1.1.', 'Cloudflare DNS'], ['1.0.0.', 'Cloudflare DNS'],
   ['2606:4700:4700:', 'Cloudflare DNS'], ['9.9.9.', 'Quad9'], ['149.112.112.', 'Quad9'], ['208.67.222.', 'OpenDNS'], ['208.67.220.', 'OpenDNS'],
-  ['76.76.2.', 'Control D'], ['76.76.10.', 'Control D'], ['94.140.14.', 'AdGuard DNS'], ['94.140.15.', 'AdGuard DNS'], ['45.90.28.', 'NextDNS'], ['45.90.30.', 'NextDNS'],
+  ['76.76.2.', 'Control D'], ['76.76.10.', 'Control D'], ['2606:1a40:', 'Control D'], ['94.140.14.', 'AdGuard DNS'], ['94.140.15.', 'AdGuard DNS'], ['45.90.28.', 'NextDNS'], ['45.90.30.', 'NextDNS'],
+  ['2620:fe:', 'Quad9'], ['2a10:50c0:', 'AdGuard DNS'], ['2a07:a8c0:', 'NextDNS'], ['2a07:a8c1:', 'NextDNS'],
 ];
 export const resolverName = (ip: string) => RESOLVERS.find(([prefix]) => ip.startsWith(prefix))?.[1] ?? null;

@@ -6,7 +6,7 @@ const VOLUMES = [['up', 'Uploaded', bytes], ['connections', 'Connections', num],
 const day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 export function keyName(key: string) {
   const [kind, value] = [key.split(':')[0]!, key.slice(key.indexOf(':') + 1)];
-  return kind === 'country' ? `Contact with ${countryName(value)}` : kind === 'port' ? `Use of ${value}` : kind === 'hour' ? `Busy around ${value.padStart(2, '0')}:00`
+  return kind === 'country' ? `Contact with ${countryName(value)}` : kind === 'port' ? `Use of ${value}` : kind === 'dns' ? `Use of ${value} for DNS` : kind === 'hour' ? `Busy around ${value.padStart(2, '0')}:00`
     : ({ up: 'Large uploads', connections: 'Many connections', destinations: 'Many destinations', blocked: 'Many blocked connections' } as Record<string, string>)[kind] ?? key;
 }
 

@@ -2,6 +2,7 @@ import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged } from './gateway.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
+import { checkDns, chosenDns } from './dns.ts';
 import { waysIn } from './inbound.ts';
 import { fillTemplate, toRow, type Flow } from './flow.ts';
 
@@ -192,6 +193,11 @@ async function collectWaysIn(db: Db) {
   setMeta(db, 'ways_in', JSON.stringify(waysIn(settings, forwards, policies, zones, Date.now())));
 }
 
+async function collectChosenDns(db: Db) {
+  const [networks, doh] = await Promise.all([fetchOk('GET', `${NET}/api/s/default/rest/networkconf`), fetchOk('GET', `${NET}/api/s/default/get/setting/doh`)]);
+  setMeta(db, 'dns_chosen', JSON.stringify(chosenDns(networks, doh, Date.now())));
+}
+
 function prune(db: Db) {
   const cutoff = Date.now() - RETENTION;
   for (const table of ['flows', 'wan', 'alerts']) db.prepare(`DELETE FROM ${table} WHERE time < ?`).run(cutoff);
@@ -216,6 +222,7 @@ export function startCollector(db: Db) {
   every(MIN, () => run('devices', () => collectDevices(db)));
   every(DAY, () => run('home country', () => collectHome(db)));
   every(DAY, () => run('app names', () => collectApps(db)));
+  every(HOUR, () => run('DNS settings', () => collectChosenDns(db)));
   every(HOUR, () => run('ways in', () => collectWaysIn(db)));
   every(5 * MIN, () => run('security log', async () => {
     const now = Date.now();
@@ -246,7 +253,9 @@ export function startCollector(db: Db) {
   }));
   every(5 * MIN, async () => {
     if (backfilling || !getMeta(db, 'flows_until')) return;
-    try { checkBehaviour(db); } catch (e) { console.error('behaviour check:', e); }
+    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns]] as const) {
+      try { check(db); } catch (e) { console.error(`${name} check:`, e); }
+    }
   });
   every(DAY, async () => prune(db));
 }

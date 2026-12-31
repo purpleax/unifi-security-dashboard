@@ -2,9 +2,10 @@ import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Behaviour, Profile } from './Behaviour';
 import { Connections } from './Connections';
+import { Dns } from './Dns';
 import { LiveMap } from './Globe';
 import { ago, post, type Filters, type LogView, type Show, useData } from './lib';
-import { Devices, Dns, Log, Overview, Security } from './pages';
+import { Devices, Log, Overview, Security } from './pages';
 import './styles.css';
 
 const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['devices', 'Devices'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
@@ -12,7 +13,7 @@ const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 da
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
   return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
-    log: Object.fromEntries(['kind', 'action', 'q', 'at'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
+    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
 }
 
 function App() {
@@ -54,7 +55,7 @@ function App() {
         {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'live' && <LiveMap filters={filters} />}
         {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
-        {view.page === 'dns' && <Dns filters={filters} />}
+        {view.page === 'dns' && <Dns filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'devices' && (view.device ? <Profile key={view.device} id={view.device} go={go} /> : <Devices filters={filters} open={(device) => go({ device })} />)}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'security' && <Security filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}

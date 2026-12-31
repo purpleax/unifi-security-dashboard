@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { dnsProvider } from './dns.ts';
 import { resolverName, type Flow } from './flow.ts';
 
 export const FLOW_COLUMNS = ['id', 'time', 'duration', 'count', 'kind', 'direction', 'action', 'risk', 'protocol', 'port', 'service',
@@ -35,6 +36,7 @@ export function openDb(dir: string) {
     CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `);
+  db.function('dns_provider', { deterministic: true }, (ip, port, domain) => dnsProvider(String(ip), port === null ? null : Number(port), domain === null ? null : String(domain)));
   // Databases made before uploads and behaviour alerts were added.
   const has = (table: string, column: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === column);
   if (!has('flows', 'up')) db.exec('ALTER TABLE flows ADD COLUMN up INTEGER');

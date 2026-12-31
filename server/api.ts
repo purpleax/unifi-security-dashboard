@@ -2,6 +2,7 @@ import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
 import { behaviour, profile } from './behaviour.ts';
+import { bypasses } from './dns.ts';
 import { inbound } from './inbound.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
@@ -89,11 +90,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         devices: all(`SELECT f.device id, ${NAME} name, sum(f.count) flows, sum(f.bytes) bytes, min(f.time) first, max(f.time) last ${cond} GROUP BY f.device ORDER BY flows DESC`, ...p),
       };
     }
-    case '/api/dns':
-      return { rows: all(`SELECT f.device, ${NAME} name, f.remote_ip ip, coalesce(f.domain, n.domain) domain, f.kind,
-          CASE f.port WHEN 853 THEN 'Encrypted (DoT)' ELSE 'Plain' END type, sum(f.count) flows, max(f.time) last,
-          sum(CASE WHEN f.action = 'blocked' THEN f.count ELSE 0 END) blocked
-        ${FROM} WHERE ${where} AND f.port IN (53, 853) AND f.direction <> 'incoming' GROUP BY f.device, f.remote_ip, type ORDER BY name COLLATE NOCASE, flows DESC`, ...base).map((r) => ({ ...r, provider: resolverName(r.ip) })) };
+    case '/api/dns': return bypasses(db, since, device);
     case '/api/new': {
       // Only for devices we had already been watching, or everything would count as new.
       return { rows: all(`SELECT c.device, coalesce(d.name, c.device) name, c.dest, c.first, c.last FROM contacts c LEFT JOIN devices d ON d.mac = c.device
@@ -140,6 +137,8 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         cond.push(`(${fields.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})`);
         p.push(...fields.map(() => like));
       }
+      const dns = q.get('dns');
+      if (dns) { cond.push("f.kind = 'external' AND f.direction <> 'incoming' AND f.port IN (53, 853, 443) AND dns_provider(f.remote_ip, f.port, f.domain) = ?"); p.push(dns); }
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
       return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, f.remote_name,

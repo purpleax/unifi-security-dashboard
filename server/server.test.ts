@@ -69,7 +69,8 @@ test('does not learn misleading names for public DNS servers', () => {
   const db = openDb(':memory:');
   saveFlows(db, [toRow(raw({ id: '1', destination: { ip: '8.8.8.8', domains: ['ping.example.com'] } }))!, toRow(raw({ id: '2', destination: { ip: '8.8.8.8', port: 53 } }))!]);
   const [row] = get(db, '/api/dns').rows;
-  assert.deepEqual([row.provider, row.domain], ['Google DNS', null]);
+  assert.equal(row.provider, 'Google DNS');
+  assert.ok(!JSON.stringify(row).includes('ping.example.com'));
 });
 
 test('search treats wildcards as text, and bad filters are refused', () => {

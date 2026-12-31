@@ -18,29 +18,12 @@ export function Overview({ filters, status, dismiss, expected, open, show }: { s
     </div>
     <Card wide title="Alerts" note={status?.alerts.length ? undefined : 'Nothing needs your attention.'}>
       {status?.alerts.length > 0 && <><ul className="alerts">{status.alerts.slice(0, 12).map((a: any) => <li key={a.id}><span className={`mark ${a.severity}`} aria-label={a.severity}>{a.severity === 'good' ? '✓' : '!'}</span>
-        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.kind === 'threat' && <button onClick={() => showThreat(a)}>Show connections</button>}{a.device && a.device !== 'gateway' && <button onClick={() => open(a.device)}>Profile</button>}{a.signals && <><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
+        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.kind === 'threat' && <button onClick={() => showThreat(a)}>Show connections</button>}{a.kind === 'dns' && <button onClick={() => show({ device: a.device, range: '30d', dns: JSON.parse(a.signals)[0].key.slice(4) })}>Show connections</button>}{a.device && a.device !== 'gateway' && <button onClick={() => open(a.device)}>Profile</button>}{a.signals && <><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
         <p className="foot">{status.alerts.length > 12 && `Showing 12 of ${status.alerts.length === 100 ? 'at least 100' : status.alerts.length}. `}<button onClick={() => dismiss()}>Dismiss all</button></p></>}
     </Card>
     <Card title="Connections over time"><TimeChart rows={d.series} step={d.step} from={d.since} series={[{ key: 'allowed', label: 'Allowed, outbound', color: 'var(--series)' }, { key: 'blocked', label: 'Blocked', color: 'var(--bad)' }]} /></Card>
     <Card title="Internet latency" note="Average milliseconds, recorded while this dashboard runs."><TimeChart line unit=" ms" rows={d.latency} step={d.step} from={d.since} series={[{ key: 'ms', label: 'Latency', color: 'var(--series)' }]} /></Card>
   </>}</State>;
-}
-
-export function Dns({ filters }: { filters: Filters }) {
-  const state = useData('/api/dns', params(filters));
-  return <State state={state}>{(d) => {
-    const outside = d.rows.filter((r: any) => r.kind === 'external'), inside = d.rows.filter((r: any) => r.kind !== 'external');
-    const servers = new Map<string, any>();
-    for (const r of outside) { const s = servers.get(r.ip) ?? { label: r.provider ?? r.domain ?? r.ip, sub: r.provider || r.domain ? r.ip : undefined, value: 0, id: r.ip }; s.value += r.flows; servers.set(r.ip, s); }
-    const columns = [{ label: 'Device', cell: (r: any) => r.name }, { label: 'DNS server', cell: (r: any) => <Remote ip={r.ip} domain={r.provider ?? r.domain ?? (r.kind === 'gateway' ? 'Gateway' : null)} /> }, { label: 'Type', cell: (r: any) => r.type },
-      { label: 'Connections', right: true, cell: (r: any) => num(r.flows) }, { label: 'Blocked', right: true, cell: (r: any) => num(r.blocked) }, { label: 'Last seen', right: true, cell: (r: any) => ago(r.last) }];
-    return <>
-      <p className="intro">Which DNS servers each device asks. Devices that go straight to an outside server bypass any filtering on your gateway. The gateway doesn't share the names being looked up, and DNS over HTTPS looks like ordinary web traffic, so it can't be listed here.</p>
-      <Card title="Outside DNS servers in use"><Bars empty="No device is using an outside DNS server directly." rows={[...servers.values()].sort((a, b) => b.value - a.value).slice(0, 12)} /></Card>
-      <Card title="Using DNS inside your network"><Table empty="None recorded in this period." rows={inside} columns={columns.filter((c) => c.label !== 'Blocked' && c.label !== 'Type')} /></Card>
-      <Card wide title="Devices using outside DNS"><Table empty="None in this period." rows={outside} columns={columns} /></Card>
-    </>;
-  }}</State>;
 }
 
 export function Devices({ filters, open }: { filters: Filters; open: (id: string) => void }) {
@@ -75,9 +58,9 @@ export function Log({ filters, view, clear }: { filters: Filters; view: LogView;
   const [text, setText] = useState(view.q ?? ''), [q, setQ] = useState(view.q ?? ''), [kind, setKind] = useState(view.kind ?? 'all'), [action, setAction] = useState(view.action ?? 'all'), [before, setBefore] = useState<number[]>([]);
   useEffect(() => { const t = setTimeout(() => setQ(text), 300); return () => clearTimeout(t); }, [text]);
   useEffect(() => setBefore([]), [q, kind, action, filters.range, filters.device]);
-  const state = useData('/api/flows', { ...params(filters), kind, action, ...(q && { q }), ...((before.length || view.at) && { before: String(before.at(-1) ?? view.at) }) }, before.length ? 3_600_000 : 10_000);
+  const state = useData('/api/flows', { ...params(filters), kind, action, ...(q && { q }), ...(view.dns && { dns: view.dns }), ...((before.length || view.at) && { before: String(before.at(-1) ?? view.at) }) }, before.length ? 3_600_000 : 10_000);
   return <Card wide title="Connection log" note="Traffic between two devices on the same network usually stays on the switch, so the gateway only sees a little of it.">
-    {Object.keys(view).length > 0 && <p className="notice row"><span>Showing only the connections you chose{view.at && `, up to ${dateTime(Number(view.at))}`}. Anything older than the period selected above isn't included.</span><button onClick={clear}>Show everything</button></p>}
+    {Object.keys(view).length > 0 && <p className="notice row"><span>Showing only {view.dns ? `DNS connections to ${view.dns}` : 'the connections you chose'}{view.at && `, up to ${dateTime(Number(view.at))}`}. Anything older than the period selected above isn't included.</span><button onClick={clear}>Show everything</button></p>}
     <div className="filters"><input type="search" placeholder="Search device, DNS name, IP, port, app or country code" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
       <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Traffic type">{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Result"><option value="all">Allowed and blocked</option><option value="allowed">Allowed</option><option value="blocked">Blocked</option></select></div>

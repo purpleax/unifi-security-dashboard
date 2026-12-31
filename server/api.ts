@@ -34,6 +34,8 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
   const where = `f.time >= ?${device ? ' AND f.device = ?' : ''}`;
   const base: (string | number)[] = device ? [since, device] : [since];
 
+  const stepFor = () => [60_000, 300_000, 900_000, HOUR, 6 * HOUR, 24 * HOUR, 168 * HOUR].find((s) => span / s <= 72)!;
+
   switch (path) {
     case '/api/status': {
       const wan = one('SELECT * FROM wan ORDER BY time DESC LIMIT 1') ?? null;
@@ -45,7 +47,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       };
     }
     case '/api/overview': {
-      const step = [60_000, 300_000, 900_000, HOUR, 6 * HOUR, 24 * HOUR, 168 * HOUR].find((s) => span / s <= 72)!;
+      const step = stepFor();
       return {
         step, since,
         totals: one(`SELECT coalesce(sum(CASE WHEN ${OUTBOUND} AND f.action <> 'blocked' THEN f.count END), 0) connections,
@@ -107,6 +109,26 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
     case '/api/profile': {
       if (!device) throw new BadRequest('Choose a device');
       return profile(db, device, now);
+    }
+    case '/api/uploads': {
+      // Both directions count: a device can push data out, or be asked for it from outside.
+      const sent = `${where} AND f.kind = 'external' AND f.action <> 'blocked' AND f.up IS NOT NULL`, step = stepFor();
+      // One name can be served from several countries: name the one behind the largest upload.
+      const COUNTRY = "nullif(substr(max(printf('%020d', f.up) || coalesce(f.country, '')), 21), '') country, count(DISTINCT f.country) countries";
+      const sums = 'sum(f.up) up, sum(f.bytes - f.up) down, sum(f.count) flows, max(f.time) last';
+      return {
+        step, since, complete: Number(getMeta(db, 'uploads_since') ?? 0),
+        totals: one(`SELECT coalesce(sum(f.up), 0) up, coalesce(sum(f.bytes - f.up), 0) down, coalesce(sum(CASE WHEN f.direction = 'incoming' THEN f.up END), 0) asked FROM flows f WHERE ${sent}`, ...base),
+        // Older records have a total but no separate figure for what was sent.
+        unknown: one(`SELECT count(*) n FROM flows f WHERE ${where} AND f.kind = 'external' AND f.action <> 'blocked' AND f.up IS NULL`, ...base).n,
+        series: all(`SELECT f.time / ${step} * ${step} t, sum(f.up) up FROM flows f WHERE ${sent} GROUP BY 1 ORDER BY 1`, ...base),
+        devices: all(`SELECT f.device id, ${NAME} name, ${sums}, count(DISTINCT ${GROUPS.site}) dests ${FROM} WHERE ${sent} GROUP BY f.device HAVING up > 0 ORDER BY up DESC`, ...base),
+        destinations: all(`SELECT ${GROUPS.site} dest, ${sums}, count(DISTINCT f.device) devices, ${COUNTRY} ${FROM} WHERE ${sent} GROUP BY dest HAVING up > 0 ORDER BY up DESC LIMIT 12`, ...base),
+        pairs: all(`SELECT f.device, ${NAME} name, ${GROUPS.site} dest, ${sums}, ${COUNTRY}, max(f.direction = 'incoming') asked
+          ${FROM} WHERE ${sent} GROUP BY f.device, dest HAVING up > 0 ORDER BY up DESC LIMIT 100`, ...base),
+        largest: all(`SELECT f.id, f.time, f.duration, f.device, ${NAME} name, f.remote_ip ip, coalesce(f.domain, n.domain) domain, f.domain IS NULL AND n.domain IS NOT NULL inferred, f.country, f.direction,
+          f.protocol, f.port, a.name app, f.up ${FROM} WHERE ${sent} AND f.up >= 1000000 ORDER BY f.up DESC LIMIT 20`, ...base),
+      };
     }
     case '/api/inbound': return inbound(db, since, device);
     case '/api/security': {

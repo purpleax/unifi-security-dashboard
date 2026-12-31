@@ -6,9 +6,10 @@ import { Dns } from './Dns';
 import { LiveMap } from './Globe';
 import { ago, post, type Filters, type LogView, type Show, useData } from './lib';
 import { Devices, Log, Overview, Security } from './pages';
+import { Uploads } from './Uploads';
 import './styles.css';
 
-const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['devices', 'Devices'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
+const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
 const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
@@ -57,6 +58,7 @@ function App() {
         {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
         {view.page === 'dns' && <Dns filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'devices' && (view.device ? <Profile key={view.device} id={view.device} go={go} /> : <Devices filters={filters} open={(device) => go({ device })} />)}
+        {view.page === 'uploads' && <Uploads filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'security' && <Security filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'log' && <Log key={JSON.stringify(view.log)} filters={filters} view={view.log} clear={() => go({})} />}

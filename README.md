@@ -6,6 +6,7 @@ A self-hosted dashboard showing what the devices on a UniFi network connect to, 
 - **Connections:** device-to-destination map by site, DNS name, IP address, country or app, plus first-time destinations
 - **DNS:** which DNS service each device uses, with an alert when one bypasses the service set on your gateway
 - **Devices:** a profile of what each device normally does, and what it did today
+- **Uploads:** which devices send the most data, where to, and the largest single uploads
 - **Behaviour:** days when a device broke its own pattern, such as a new country, a new port or a large upload, each with its reasons
 - **Security:** connections let in from the internet and what could be letting them in, blocked traffic, intrusion prevention matches, and alerts for new devices and internet drops
 - **Log:** a searchable history, kept for a year by default

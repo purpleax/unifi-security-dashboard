@@ -30,12 +30,12 @@ export function Table({ rows, columns, empty, onRow }: { rows: any[]; columns: C
   </table></div>;
 }
 
-export function Bars({ rows, tone, onPick, empty, unit = '' }: { unit?: string; rows: { label: string; value: number; sub?: string; id?: string }[]; tone?: 'bad'; onPick?: (id: string) => void; empty: string }) {
+export function Bars({ rows, tone, onPick, empty, unit = '', format = num }: { unit?: string; format?: (n: number) => string; rows: { label: string; value: number; sub?: string; id?: string }[]; tone?: 'bad'; onPick?: (id: string) => void; empty: string }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return <ul className="bars">{rows.map((r) => {
     const body = <><span className="label">{r.label}{r.sub && <small>{r.sub}</small>}</span>
-      <span className="track"><span className={tone} style={{ width: `${r.value ? Math.max(1, r.value / max * 100) : 0}%` }} /></span><span className="value">{r.value || !unit ? `${num(r.value)}${unit && ` ${unit}`}` : ""}</span></>;
+      <span className="track"><span className={tone} style={{ width: `${r.value ? Math.max(1, r.value / max * 100) : 0}%` }} /></span><span className="value">{r.value || !unit ? `${format(r.value)}${unit && ` ${unit}`}` : ""}</span></>;
     return <li key={r.id ?? r.label}>{onPick && r.id ? <button onClick={() => onPick(r.id!)}>{body}</button> : <div>{body}</div>}</li>;
   })}</ul>;
 }
@@ -57,10 +57,10 @@ function dailySlots(rows: any[], from: number) {
 
 export interface Series { key: string; label: string; color: string }
 // Stacked columns, or a single line, over time.
-export function TimeChart({ rows, series, step, from, line, unit = '', daily, format }: { daily?: boolean; format?: (n: number) => string; rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
+export function TimeChart({ rows, series, step, from, line, unit = '', daily, format, wide }: { wide?: boolean; daily?: boolean; format?: (n: number) => string; rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<SVGSVGElement>(null);
-  const W = 720, H = 190, L = format ? 60 : 44, B = 22, T = 8;
+  const W = wide ? 1460 : 720, H = wide ? 260 : 190, L = format ? 60 : 44, B = 22, T = 8;
   const start = Math.floor(from / step) * step, end = Math.floor(Date.now() / step) * step;
   const byTime = new Map(rows.map((r) => [r.t, r]));
   // Whole days come ready to plot, since days that change the clocks aren't 24 hours long.

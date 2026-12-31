@@ -85,7 +85,7 @@ test('search treats wildcards as text, and bad filters are refused', () => {
 
 test('every endpoint works on an empty database, for every range', () => {
   const db = openDb(':memory:');
-  for (const p of ['status', 'overview', 'map', 'destination', 'dns', 'new', 'devices', 'security', 'inbound', 'flows'])
+  for (const p of ['status', 'overview', 'map', 'destination', 'dns', 'new', 'devices', 'security', 'inbound', 'uploads', 'flows'])
     for (const r of Object.keys(RANGES)) assert.ok(get(db, `/api/${p}`, `range=${r}&device=aa`));
   assert.equal(get(db, '/api/nope'), undefined);
 });
@@ -148,4 +148,24 @@ test('reads past the gateway answer limit and asks for blocked connections separ
   await readFlows(read, NOW - 120_000, NOW, () => {});
   assert.deepEqual(asked, [undefined], 'the live check stays a single request');
   await readFlows(async (_, to, onRows) => onRows(Array(ANSWER_LIMIT).fill({ time: to })), 0, NOW, () => {}); // must not loop for ever
+});
+
+test('uploads count what your devices sent, in either direction', () => {
+  const db = openDb(':memory:'), data = (rx: number, tx: number) => ({ traffic_data: { bytes_total: rx + tx, bytes_rx: rx, bytes_tx: tx } });
+  saveFlows(db, [
+    toRow(raw({ id: '1', ...data(1e6, 9e6), destination: { domains: ['up.example.com'] } }))!,
+    toRow(raw({ id: '2', ...data(5e6, 1e6), direction: 'incoming', source: { ip: '8.8.4.4', mac: undefined, client_name: undefined }, destination: { ...laptop, port: 443 } }))!, // asked for 5 MB
+    toRow(raw({ id: '3', ...data(0, 7e6), action: 'blocked' }))!, toRow(raw({ id: '4', ...data(0, 7e6), destination: { ip: '192.168.1.1', device_name: 'GW' } }))!,
+    toRow(raw({ id: '5' }))!, // no separate figure
+  ]);
+  const u = get(db, '/api/uploads');
+  assert.deepEqual([u.totals.up, u.totals.down, u.totals.asked, u.unknown], [14e6, 2e6, 5e6, 1]);
+  assert.deepEqual(u.pairs.map((p: any) => [p.name, p.dest, p.up, p.asked]), [['Laptop', 'example.com', 9e6, 0], ['Laptop', '8.8.4.4', 5e6, 1]]);
+  assert.deepEqual([u.devices.length, u.devices[0].up, u.devices[0].dests, u.largest.length], [1, 14e6, 2, 2]);
+  assert.equal(u.series.reduce((n: number, r: any) => n + r.up, 0), u.totals.up);
+  assert.equal(get(db, '/api/uploads', 'device=other').totals.up, 0);
+  // The country shown is where the most went, not the first in the alphabet.
+  saveFlows(db, ['AU', 'US'].map((region, i) => toRow(raw({ id: `c${i}`, ...data(0, i ? 8e6 : 9e5), destination: { ip: `203.0.113.${i + 1}`, region, domains: ['cloud.example.org'] } }))!));
+  const cloud = get(db, '/api/uploads').pairs.find((p: any) => p.dest === 'example.org');
+  assert.deepEqual([cloud.country, cloud.countries], ['US', 2]);
 });

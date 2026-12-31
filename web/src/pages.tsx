@@ -68,7 +68,7 @@ export function Log({ filters, view, clear }: { filters: Filters; view: LogView;
       { label: 'Time', cell: (r) => <span title={dateTime(r.time)}>{filters.range === '1h' ? clock(r.time) : dateTime(r.time)}</span> }, { label: 'Device', cell: (r) => <>{r.name}<small>{r.device_ip}</small></> },
       { label: '', cell: (r) => r.direction === 'incoming' ? '←' : '→' }, { label: 'Other end', cell: (r) => <Remote ip={r.remote_ip} domain={r.domain} inferred={r.inferred} name={r.remote_name} /> },
       { label: 'Country', cell: (r) => r.country ? countryName(r.country) : '' }, { label: 'Service', cell: (r) => <>{r.app ?? r.service ?? ''}<small>{r.protocol}{r.port ? `/${r.port}` : ''}</small></> },
-      { label: 'Times', right: true, cell: (r) => num(r.count) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Result', cell: (r) => <><Action value={r.action} />{(r.threat || r.policy && r.action === 'blocked') && <small>{r.policy}{r.threat && <> {r.threat}</>}</small>}</> }]} />
+      { label: 'Times', right: true, cell: (r) => num(r.count) }, { label: 'Data', right: true, cell: (r) => <>{bytes(r.bytes)}{r.up != null && r.kind === 'external' && r.action !== 'blocked' && <small>{bytes(r.up)} sent</small>}</> }, { label: 'Result', cell: (r) => <><Action value={r.action} />{(r.threat || r.policy && r.action === 'blocked') && <small>{r.policy}{r.threat && <> {r.threat}</>}</small>}</> }]} />
       <p className="foot buttons">{before.length > 0 && <button onClick={() => setBefore(before.slice(0, -1))}>Newer</button>}{d.rows.length === 200 && <button onClick={() => setBefore([...before, d.rows.at(-1).time])}>Older</button>}</p></>}</State>
   </Card>;
 }

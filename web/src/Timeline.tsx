@@ -1,11 +1,7 @@
 import { useState } from 'react';
-import { bytes, clock, countryName, dateTime, num, openTimeline, useData, type EventView, type Show } from './lib';
+import { bytes, clock, countryName, dateTime, num, openTimeline, reach, useData, type EventView, type Show } from './lib';
 import { Card, Empty, Listed, State } from './ui';
 
-const DAY = 86_400_000;
-const RANGES: [string, number][] = [['1h', DAY / 24], ['24h', DAY], ['7d', 7 * DAY], ['14d', 14 * DAY], ['30d', 30 * DAY]];
-// The shortest period in the log that still reaches back this far, with a minute to spare.
-const reach = (t: number) => RANGES.find(([, ms]) => Date.now() - ms + 60_000 < t)?.[0] ?? '1y';
 const day = (t: number) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const lasted = (ms: number) => ms < 1000 ? '' : ms < 90_000 ? `${Math.round(ms / 1000)} sec` : ms < 5_400_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 360_000) / 10} h`;
 const times = (n: number) => n === 1 ? 'once' : n === 2 ? 'twice' : `${num(n)} times`;

@@ -10,13 +10,14 @@ import { Devices, Log, Overview, Security } from './pages';
 import { Timeline } from './Timeline';
 import { Trends } from './Trends';
 import { Uploads } from './Uploads';
+import { Weekly } from './Weekly';
 import './styles.css';
 
-const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['checkins', 'Check-ins'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['trends', 'Attack trends'], ['log', 'Log']] as const;
+const PAGES = [['overview', 'Overview'], ['week', 'Weekly summary'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['checkins', 'Check-ins'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['trends', 'Attack trends'], ['log', 'Log']] as const;
 const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['14d', 'Last 14 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
-  return { page: page === 'timeline' || PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
+  return { page: page === 'timeline' || PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '', week: p.get('week') ?? '',
     log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed', 'scan', 'peers', 'attempt', 'from', 'place'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView,
     event: Object.fromEntries(EVENT_KEYS.flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as EventView };
 }
@@ -46,7 +47,7 @@ function App() {
   return <>
     <header className="top"><h1>Network security</h1>
       <nav>{PAGES.map(([k, l]) => <a key={k} href={`#${k}`} aria-current={view.page === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go({ page: k }); }}>{l}{k === 'overview' && status?.alerts.length > 0 && <span className="badge">{status.alerts.length}</span>}</a>)}</nav>
-      {view.page !== 'timeline' && <div className="controls">
+      {view.page !== 'timeline' && view.page !== 'week' && <div className="controls">
         <select aria-label="Device" value={view.device} onChange={(e) => go({ device: e.target.value })}><option value="">All devices</option>
           {view.device && !status?.devices.some((d: any) => d.id === view.device) && <option value={view.device}>{view.device}</option>}
           {status?.devices.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
@@ -58,6 +59,8 @@ function App() {
       {failing.map(([name, s]) => <p key={name} className="notice bad">{name.startsWith('threat list') ? `Problem with the ${name.slice(12)} threat list: ${s.error}. Any earlier copy is still in use.` : name === 'network owners' ? `Can't update the list of network owners: ${s.error}. Trying again within the hour.` : `Can't read ${name} from the gateway: ${s.error}.`} {name === 'flows' && status.flowsUntil > 0 && `Last updated ${ago(status.flowsUntil)}.`}</p>)}
       <div className="grid">
         {view.page === 'overview' && <Overview filters={filters} status={status} dismiss={dismiss} expected={expected} show={show} open={(device) => go({ page: 'devices', device })} />}
+        {view.page === 'week' && <Weekly week={view.week} show={show} open={(device) => go({ page: 'devices', device })} go={(page) => go({ page, device: '', range: '7d' })}
+          pick={(week) => { location.hash = `week?${new URLSearchParams({ range: view.range, ...(view.device && { device: view.device }), week: String(week) })}`; }} />}
         {view.page === 'live' && <LiveMap filters={filters} />}
         {view.page === 'connections' && <Connections filters={filters} setDevice={(device) => go({ device })} />}
         {view.page === 'dns' && <Dns filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}

@@ -10,7 +10,7 @@ const ATTEMPT = "f.kind = 'external' AND f.direction = 'incoming' AND f.action =
 // Other people's file-sharing apps answer on high UDP ports long after a download ends. Counted as
 // attacks they would look like a surge. These high UDP ports are ones attackers do look for.
 const PROBED = [1194, 1434, 1701, 1900, 3283, 3389, 3702, 4500, 5060, 5061, 5351, 5353, 5683, 10001, 11211, 17185, 27015, 27960, 37810, 47808];
-const SHARING = `(coalesce(f.protocol, '') = 'UDP' AND coalesce(f.port, 0) >= 1024 AND f.port NOT IN (${PROBED}))`;
+export const SHARING = `(coalesce(f.protocol, '') = 'UDP' AND coalesce(f.port, 0) >= 1024 AND f.port NOT IN (${PROBED}))`;
 
 const TCP: Record<number, string> = { ...TARGETS, 80: 'Web', 443: 'Secure web', 2375: 'Docker', 5060: 'Internet phones', 5432: 'PostgreSQL', 8080: 'Web', 8443: 'Secure web', 8728: 'MikroTik routers', 9200: 'Elasticsearch', 27017: 'MongoDB', 37215: 'Huawei routers' };
 const UDP: Record<number, string> = { 53: 'DNS', 123: 'Time servers', 161: 'Network management', 623: 'Server management', 1434: 'SQL Server', 1900: 'UPnP', 3389: 'Remote Desktop', 5060: 'Internet phones', 11211: 'Memcached' };

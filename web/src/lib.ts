@@ -24,6 +24,10 @@ export function ago(t: number | null | undefined) {
 export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const dateTime = (t: number) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+const DAY = 86_400_000, SPANS: [string, number][] = [['1h', DAY / 24], ['24h', DAY], ['7d', 7 * DAY], ['14d', 14 * DAY], ['30d', 30 * DAY]];
+// The shortest period in the log that still reaches back this far, with a minute to spare.
+export const reach = (t: number) => SPANS.find(([, ms]) => Date.now() - ms + 60_000 < t)?.[0] ?? '1y';
+
 export async function getJson(path: string, params: Record<string, string>) {
   const r = await fetch(`${path}?${new URLSearchParams(params)}`);
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `Error ${r.status}`);

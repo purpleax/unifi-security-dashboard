@@ -11,6 +11,7 @@ import { outsideScans, scanFilter } from './scans.ts';
 import { inbound } from './inbound.ts';
 import { PLACE, SPANS, timeline } from './timeline.ts';
 import { attemptFilter, trends } from './trends.ts';
+import { weekly } from './weekly.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
 const HOUR = 3_600_000;
@@ -186,6 +187,11 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       return found;
     }
     case '/api/trends': return trends(db, since, now, device);
+    case '/api/weekly': {
+      const week = q.get('week');
+      if (week && !(Number(week) > 0 && Number(week) <= now)) throw new BadRequest('Unknown week');
+      return weekly(db, week ? Number(week) : null, now);
+    }
     case '/api/flows': {
       const cond = [where], p = [...base];
       const action = pick('action', ['all', 'allowed', 'blocked'], 'all');

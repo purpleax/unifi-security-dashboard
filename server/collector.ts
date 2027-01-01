@@ -5,6 +5,7 @@ import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './d
 import { checkCheckins } from './checkins.ts';
 import { checkDns, chosenDns } from './dns.ts';
 import { keepOwners } from './owners.ts';
+import { checkPeers } from './peers.ts';
 import { checkScans } from './scans.ts';
 import { refreshBlocked, threatAlerts } from './threats.ts';
 import { keepList, listedAlerts, LISTS, recheckListed } from './threatlists.ts';
@@ -254,7 +255,7 @@ export function startCollector(db: Db) {
   }));
   every(5 * MIN, async () => {
     if (backfilling || !getMeta(db, 'flows_until')) return;
-    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns], ['check-in', checkCheckins], ['scan', checkScans]] as const) {
+    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns], ['check-in', checkCheckins], ['scan', checkScans], ['peer-to-peer', checkPeers]] as const) {
       try { check(db); } catch (e) { console.error(`${name} check:`, e); }
     }
   });

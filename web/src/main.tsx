@@ -15,7 +15,7 @@ const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 da
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
   return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
-    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed', 'scan'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
+    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed', 'scan', 'peers'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
 }
 
 function App() {

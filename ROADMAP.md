@@ -23,8 +23,8 @@ Later stages need to tell a known service from an unknown address.
 
 - [x] Regular check-ins to the same address (beaconing)
 - [x] One device trying many others on the network (scanning)
-- [ ] Risky ports and unencrypted protocols
-- [ ] Connections straight to an address with no DNS lookup
+- [ ] Risky ports and unencrypted protocols (set aside for now)
+- [x] Devices swapping data directly with many unnamed addresses (peer-to-peer). The gateway doesn't record DNS lookups, so a general "no DNS lookup" alert would mostly be false alarms
 - [ ] Country watchlist
 
 ## 3. Watch the home

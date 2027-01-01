@@ -6,6 +6,7 @@ import { checkins } from './checkins.ts';
 import { bypasses } from './dns.ts';
 import { ownerOf } from './owners.ts';
 import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
+import { PEERS } from './peers.ts';
 import { outsideScans, scanFilter } from './scans.ts';
 import { inbound } from './inbound.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
@@ -201,6 +202,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         if (!only) throw new BadRequest('Unknown scan');
         cond.push(only.cond); p.push(only.value);
       }
+      if (q.get('peers')) cond.push(PEERS);
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
       return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, f.remote_name,

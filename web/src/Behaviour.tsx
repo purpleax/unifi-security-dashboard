@@ -7,7 +7,7 @@ const day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short'
 export function keyName(key: string) {
   const [kind, value] = [key.split(':')[0]!, key.slice(key.indexOf(':') + 1)];
   return kind === 'country' ? `Contact with ${countryName(value)}` : kind === 'port' ? `Use of ${value}` : kind === 'dns' ? `Use of ${value} for DNS` : kind === 'checkin' ? `Regular check-ins to ${value}` : kind === 'scan' ? (value.startsWith('port:') ? `Trying many addresses on port ${value.slice(5)}` : `Trying many ports on ${value.slice(5)}`) : kind === 'hour' ? `Busy around ${value.padStart(2, '0')}:00`
-    : ({ up: 'Large uploads', connections: 'Many connections', destinations: 'Many destinations', blocked: 'Many blocked connections' } as Record<string, string>)[kind] ?? key;
+    : ({ up: 'Large uploads', peers: 'Swapping data with many strangers', connections: 'Many connections', destinations: 'Many destinations', blocked: 'Many blocked connections' } as Record<string, string>)[kind] ?? key;
 }
 
 function Signals({ device, signals, done }: { device: string; signals: any[]; done: () => void }) {

@@ -1,5 +1,6 @@
 import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged, dataDir } from './gateway.ts';
+import { trackAway } from './away.ts';
 import { checkBehaviour, forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { checkCheckins } from './checkins.ts';
@@ -108,6 +109,8 @@ export async function collectDevices(db: Db) {
     fetchOk('GET', `${V2}/clients/active`), fetchOk('GET', `${V2}/clients/history?withinHours=720`),
   ]);
   if (!Array.isArray(active) || !Array.isArray(past)) throw new Error('unexpected answer');
+  // Just after the gateway restarts it knows of no devices. That doesn't mean they all left.
+  if (!active.length) throw new Error('no devices listed');
   saveDevices(db, active, past, Date.now());
 }
 
@@ -116,7 +119,7 @@ export function saveDevices(db: Db, active: any[], past: any[], now: number) {
   const first = getMeta(db, 'devices_loaded') === undefined;
   const save = db.prepare(`INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (mac) DO UPDATE SET
     name = excluded.name, ip = coalesce(excluded.ip, ip), network = coalesce(excluded.network, network), vendor = excluded.vendor,
-    last_seen = excluded.last_seen, online = excluded.online`);
+    last_seen = max(excluded.last_seen, coalesce(last_seen, 0)), online = excluded.online`);
   transaction(db, () => {
     db.exec('UPDATE devices SET online = 0');
     for (const [list, online] of [[past, 0], [active, 1]] as const) {
@@ -136,6 +139,7 @@ export function saveDevices(db: Db, active: any[], past: any[], now: number) {
     }
     setMeta(db, 'devices_loaded', now);
   });
+  trackAway(db, now);
 }
 
 export function saveWan(db: Db, now: number, status: string, latency: number | null, availability: number | null, isp: string | null) {
@@ -200,6 +204,7 @@ function prune(db: Db) {
   const cutoff = Date.now() - RETENTION;
   for (const table of ['flows', 'wan', 'alerts']) db.prepare(`DELETE FROM ${table} WHERE time < ?`).run(cutoff);
   db.prepare('DELETE FROM contacts WHERE last < ?').run(cutoff);
+  db.prepare('DELETE FROM absences WHERE returned < ?').run(cutoff);
   db.prepare('DELETE FROM ip_names WHERE seen < ?').run(cutoff);
 }
 

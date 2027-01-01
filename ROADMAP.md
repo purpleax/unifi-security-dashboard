@@ -29,7 +29,7 @@ Later stages need to tell a known service from an unknown address.
 
 ## 3. Watch the home
 
-- [ ] Alert when an important device goes offline. You choose the devices and how long each may be away, since some battery devices only connect once a day. Keeps a record of when each one left and returned
+- [x] Alert when an important device goes offline. You choose the devices and how long each may be away, since some battery devices only connect once a day. Keeps a record of when each one left and returned
 - [ ] Smart devices contacting anything outside their usual services. Learns the network owners each device uses over two weeks, then alerts once for each new one. Only for single-purpose devices such as cameras, hubs and appliances, because phones and computers contact new places every day
 
 Considered and left out:

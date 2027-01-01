@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters, type LogView, type Show } from './lib';
+import { Important } from './Away';
 import { Inbound } from './Inbound';
 import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
@@ -28,13 +29,13 @@ export function Overview({ filters, status, dismiss, expected, open, show }: { s
 
 export function Devices({ filters, open }: { filters: Filters; open: (id: string) => void }) {
   const state = useData('/api/devices', params(filters));
-  return <State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see what is normal for it.`}>
+  return <><Important open={open} /><State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see what is normal for it.`}>
     <Table empty="No devices yet." rows={d.rows} onRow={(r) => open(r.id)} columns={[
       { label: 'Device', cell: (r) => <><b>{r.name}</b>{Date.now() - r.first_seen < 7 * 86_400_000 && <span className="tag new">New this week</span>}<small>{r.vendor}</small></> },
       { label: 'Status', cell: (r) => r.online ? <span className="tag ok">● Online</span> : <span className="tag">Offline</span> },
       { label: 'IP', cell: (r) => <code>{r.ip}</code> }, { label: 'Network', cell: (r) => r.network },
       { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Destinations', right: true, cell: (r) => num(r.dests) }, { label: 'Countries', right: true, cell: (r) => num(r.countries) },
-      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
+      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State></>;
 }
 
 export function Security({ filters, open, show }: { show: Show; filters: Filters; open: (device: string) => void }) {

@@ -40,6 +40,9 @@ export function openDb(dir: string) {
     CREATE TABLE IF NOT EXISTS checkins (
       device TEXT, dest TEXT, ip TEXT, ports TEXT, country TEXT, listed TEXT, every INTEGER, contacts INTEGER, regular REAL, lasted INTEGER, sent INTEGER, blocked REAL,
       first INTEGER, last INTEGER, new INTEGER, warned INTEGER, PRIMARY KEY (device, dest)) WITHOUT ROWID;
+    -- When each device left the network and returned, and how many minutes the user lets chosen ones be away.
+    CREATE TABLE IF NOT EXISTS absences (device TEXT, left_at INTEGER, returned INTEGER, PRIMARY KEY (device, left_at)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS watched (device TEXT PRIMARY KEY, minutes INTEGER, added INTEGER) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `);

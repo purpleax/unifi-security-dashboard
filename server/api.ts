@@ -1,3 +1,4 @@
+import { away } from './away.ts';
 import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
@@ -136,6 +137,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         FROM devices d LEFT JOIN (SELECT f.device, sum(f.count) flows, sum(f.bytes) bytes, sum(f.up) up, count(DISTINCT ${GROUPS.site}) dests,
           count(DISTINCT f.country) countries, sum(CASE WHEN f.action = 'blocked' THEN f.count ELSE 0 END) blocked
           ${FROM} WHERE f.time >= ? AND ${OUTBOUND} GROUP BY f.device) t ON t.device = d.mac ORDER BY d.online DESC, flows DESC`, since) };
+    case '/api/away': return away(db, now);
     case '/api/behaviour': return behaviour(db, now);
     case '/api/profile': {
       if (!device) throw new BadRequest('Choose a device');

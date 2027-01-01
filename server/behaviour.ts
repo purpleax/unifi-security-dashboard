@@ -1,6 +1,7 @@
 // Learns what each device normally does and points out days that differ.
 // Everything works on whole local days, so a replay over history and the live
 // check give the same answer. Each signal explains itself; nothing is a black box.
+import { absences, watching } from './away.ts';
 import countryData from './countries.json' with { type: 'json' };
 import { getMeta, setMeta, type Db } from './db.ts';
 
@@ -279,6 +280,7 @@ export function profile(db: Db, device: string, now: number) {
     countries: tally((d) => d.countries.keys()), ports: tally((d) => d.ports.keys()), sites: tally((d) => d.sites).slice(0, 40), hours,
     days: [...past, today].map((d) => { const x = d.devices.get(device); return { t: d.start, watched: d.watched, uploads: d.uploads, up: x?.up ?? 0, connections: x?.connections ?? 0, blocked: x?.blocked ?? 0 }; }),
     alerts: db.prepare('SELECT id, time, kind, severity, title, detail, dismissed FROM alerts WHERE device = ? ORDER BY time DESC LIMIT 20').all(device),
+    watching: watching(db, device), absences: absences(db, device), awaySince: Number(getMeta(db, 'away_since') ?? 0),
     expected: db.prepare('SELECT key, value, added FROM expected WHERE device = ? ORDER BY added DESC').all(device),
   };
 }

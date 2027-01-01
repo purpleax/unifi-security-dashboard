@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ago, bytes, countryName, dateTime, num, post, useData } from './lib';
+import { OnlineRecord } from './Away';
 import { Bars, Card, Empty, State, Table, TimeChart } from './ui';
 
 const VOLUMES = [['up', 'Uploaded', bytes], ['connections', 'Connections', num], ['destinations', 'Destinations', num], ['blocked', 'Blocked', num]] as const;
@@ -60,6 +61,7 @@ export function Profile({ id, go }: { id: string; go: (change: any) => void }) {
         {d.signals.length ? <Signals device={id} signals={d.signals} done={again} /> : <Empty>{d.learning ? 'Nothing is judged until learning finishes.' : 'Nothing unusual so far.'}</Empty>}
         {grown.map(([k, label, format]) => <p key={k} className="notice">{label} has grown: usually {format(d.earlier[k].recent)} a day this month, against {format(d.earlier[k].before)} a month earlier.</p>)}
       </Card>
+      <OnlineRecord id={id} minutes={d.watching} rows={d.absences} since={d.awaySince} done={again} />
       <Card title="Connections by day"><TimeChart daily rows={d.days} step={86_400_000} from={d.days[0].t} series={[{ key: 'connections', label: 'Allowed', color: 'var(--series)' }, { key: 'blocked', label: 'Blocked', color: 'var(--bad)' }]} /></Card>
       <Card title="Uploaded by day" note="Recorded since this feature was added."><TimeChart daily format={bytes} rows={d.days.filter((r: any) => r.uploads || r.up)} step={86_400_000} from={d.days[0].t} series={[{ key: 'up', label: 'Uploaded', color: 'var(--series)' }]} /></Card>
       <Card title="Countries" note="Days contacted in the last 30, before today."><Bars unit="d" empty="None yet." rows={pick(d.countries, d.today.countries, countryName)} /></Card>

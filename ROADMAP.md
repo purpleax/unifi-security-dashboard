@@ -30,10 +30,10 @@ Later stages need to tell a known service from an unknown address.
 ## 3. Watch the home
 
 - [x] Alert when an important device goes offline. You choose the devices and how long each may be away, since some battery devices only connect once a day. Keeps a record of when each one left and returned
-- [ ] Smart devices contacting anything outside their usual services. Learns the network owners each device uses over two weeks, then alerts once for each new one. Only for single-purpose devices such as cameras, hubs and appliances, because phones and computers contact new places every day
 
 Considered and left out:
 
+- Alerts for smart devices contacting new companies: they would need regular tuning. This dashboard is mainly for live and historical analysis and security insights
 - Quiet hours: most smart devices are active around the clock, and the Behaviour page already learns each device's usual hours
 - Map of which devices talk to each other: traffic inside one network doesn't pass through the gateway, so there is nothing to draw. Worth another look if smart devices are moved to a network of their own
 

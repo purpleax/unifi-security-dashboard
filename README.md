@@ -9,7 +9,7 @@ A self-hosted dashboard showing what the devices on a UniFi network connect to, 
 - **Devices:** a profile of what each device normally does, and what it did today
 - **Uploads:** which devices send the most data, where to, and the largest single uploads
 - **Behaviour:** days when a device broke its own pattern, such as a new country, a new port or a large upload, each with its reasons
-- **Security:** connections let in from the internet and what could be letting them in, blocked traffic, intrusion prevention matches, and alerts for new devices and internet drops
+- **Security:** connections let in from the internet and what could be letting them in, blocked traffic, intrusion prevention matches, scans from outside, and alerts for new devices and internet drops
 - **Log:** a searchable history, kept for a year by default
 
 It only reads from the gateway and never changes a setting.
@@ -35,6 +35,7 @@ Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PA
 - Behaviour alerts are off until you turn them on from the Behaviour page. Each device needs 14 full days of history first, and upload limits need 7. A day counts only if the dashboard was running for most of it, because the gateway thins out allowed connections after about a day.
 - Behaviour rules use whole days in the `TZ` time zone, so set it to yours.
 - The gateway logs connections it lets in against its own public address, not the device they reach. The dashboard works out the likely device from who else talks to the same address, and marks it "likely". It can show that UPnP is on, but not which ports devices have opened with it.
+- A scan alert means one of your devices tried five or more addresses on a port attackers look for (such as Telnet, SSH or Windows file sharing), five or more private addresses on any one port, or ten or more ports on one address, within an hour. Only TCP counts. Traffic between two devices on the same network doesn't pass through the gateway, so a scan that stays inside one network can't be seen.
 - Check-ins are common and mostly harmless: hubs, cameras and phones all do it. The dashboard watches for a week first and lists what it finds without alerting. After that, a new one raises one alert. One to an address on Spamhaus DROP or HaGeZi's list always does. It allows for timing that varies by up to 30%. A check-in needs ten contacts over at least two hours to show, so one that happens less than twice a day won't.
 - DNS over HTTPS can only be spotted for well-known services, because it looks like ordinary web traffic.
 - Network owners come from a list the dashboard downloads once a week from [IPtoASN](https://iptoasn.com). Addresses are looked up on your own server and never sent out. It names who runs the network, which may be a hosting company and not the service itself. Set `NETWORK_OWNERS=off` to stop the download.

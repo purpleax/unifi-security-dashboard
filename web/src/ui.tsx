@@ -62,14 +62,15 @@ function dailySlots(rows: any[], from: number) {
 
 export interface Series { key: string; label: string; color: string }
 // Stacked columns, or a single line, over time.
-export function TimeChart({ rows, series, step, from, line, unit = '', daily, format, wide }: { wide?: boolean; daily?: boolean; format?: (n: number) => string; rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
+export function TimeChart({ rows, series, step, from, line, unit = '', daily, format, wide, label, onPick }: { label?: (r: any) => string; onPick?: (r: any) => void; wide?: boolean; daily?: boolean; format?: (n: number) => string; rows: any[]; series: Series[]; step: number; from: number; line?: boolean; unit?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<SVGSVGElement>(null);
   const W = wide ? 1460 : 720, H = wide ? 260 : 190, L = format ? 60 : 44, B = 22, T = 8;
   const start = Math.floor(from / step) * step, end = Math.floor(Date.now() / step) * step;
   const byTime = new Map(rows.map((r) => [r.t, r]));
   // Whole days come ready to plot, since days that change the clocks aren't 24 hours long.
-  const slots = daily ? dailySlots(rows, from) : Array.from({ length: Math.max(1, (end - start) / step + 1) }, (_, i) => {
+  // With a label, the rows are already one for each column.
+  const slots = label ? rows : daily ? dailySlots(rows, from) : Array.from({ length: Math.max(1, (end - start) / step + 1) }, (_, i) => {
     const t = start + i * step;
     return byTime.get(t) ?? { t, missing: true };
   });
@@ -90,6 +91,7 @@ export function TimeChart({ rows, series, step, from, line, unit = '', daily, fo
   return <div className="chart">
     {series.length > 1 && <div className="legend">{series.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}</div>}
     <svg ref={box} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={series.map((s) => s.label).join(' and ') + ' over time'} onMouseLeave={() => setHover(null)}
+      style={onPick && hover !== null && total(slots[hover]) ? { cursor: 'pointer' } : undefined} onClick={() => { if (hover !== null && onPick && total(slots[hover])) onPick(slots[hover]); }}
       onMouseMove={(e) => {
         const r = box.current!.getBoundingClientRect();
         const i = Math.floor(((e.clientX - r.left) / r.width * W - L) / w);
@@ -111,6 +113,6 @@ export function TimeChart({ rows, series, step, from, line, unit = '', daily, fo
         })}
     </svg>
     {at && <div className="tip" style={{ left: `${Math.min(80, Math.max(8, (L + (hover! + .5) * w) / W * 100))}%` }}>
-      <b>{daily ? tick(at.t) : dateTime(at.t)}</b>{series.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}: {at[s.key] == null ? (line ? 'no data' : 0) : (format ?? num)(Math.round(at[s.key]))}{at[s.key] != null && unit}</span>)}</div>}
+      <b>{label ? label(at) : daily ? tick(at.t) : dateTime(at.t)}</b>{series.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}: {at[s.key] == null ? (line ? 'no data' : 0) : (format ?? num)(Math.round(at[s.key]))}{at[s.key] != null && unit}</span>)}</div>}
   </div>;
 }

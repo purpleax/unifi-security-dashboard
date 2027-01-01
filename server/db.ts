@@ -22,6 +22,7 @@ export function openDb(dir: string) {
       remote_ip TEXT, remote_name TEXT, domain TEXT, site TEXT, country TEXT, app INTEGER, bytes INTEGER,
       policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT, up INTEGER);
     CREATE INDEX IF NOT EXISTS flows_time ON flows (time);
+    CREATE INDEX IF NOT EXISTS flows_attempts ON flows (time) WHERE direction = 'incoming' AND action = 'blocked';
     CREATE INDEX IF NOT EXISTS flows_device ON flows (device, time);
     CREATE INDEX IF NOT EXISTS flows_remote ON flows (remote_ip, time);
     -- Domains learned for an IP from flows that did carry one.

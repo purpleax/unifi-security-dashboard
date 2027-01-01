@@ -7,15 +7,16 @@ import { Dns } from './Dns';
 import { LiveMap } from './Globe';
 import { ago, post, type Filters, type LogView, type Show, useData } from './lib';
 import { Devices, Log, Overview, Security } from './pages';
+import { Trends } from './Trends';
 import { Uploads } from './Uploads';
 import './styles.css';
 
-const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['checkins', 'Check-ins'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['log', 'Log']] as const;
-const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
+const PAGES = [['overview', 'Overview'], ['live', 'Live map'], ['connections', 'Connections'], ['dns', 'DNS'], ['checkins', 'Check-ins'], ['devices', 'Devices'], ['uploads', 'Uploads'], ['behaviour', 'Behaviour'], ['security', 'Security'], ['trends', 'Attack trends'], ['log', 'Log']] as const;
+const RANGES = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['14d', 'Last 14 days'], ['30d', 'Last 30 days'], ['1y', 'Last year']];
 function read() {
   const [page, query] = location.hash.slice(1).split('?'), p = new URLSearchParams(query);
   return { page: PAGES.some(([k]) => k === page) ? page! : 'overview', range: RANGES.some(([k]) => k === p.get('range')) ? p.get('range')! : '24h', device: p.get('device') ?? '',
-    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed', 'scan', 'peers'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
+    log: Object.fromEntries(['kind', 'action', 'q', 'at', 'dns', 'listed', 'scan', 'peers', 'attempt', 'from'].flatMap((k) => p.get(k) ? [[k, p.get(k)!]] : [])) as LogView };
 }
 
 function App() {
@@ -63,6 +64,7 @@ function App() {
         {view.page === 'uploads' && <Uploads filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'behaviour' && <Behaviour device={view.device} open={(device) => go({ page: 'devices', device })} />}
         {view.page === 'security' && <Security filters={filters} show={show} open={(device) => go({ page: 'devices', device })} />}
+        {view.page === 'trends' && <Trends filters={filters} show={show} />}
         {view.page === 'log' && <Log key={JSON.stringify(view.log)} filters={filters} view={view.log} clear={() => go({})} />}
       </div>
     </main>

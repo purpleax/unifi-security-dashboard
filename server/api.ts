@@ -9,10 +9,11 @@ import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
 import { findPeers, PEERS } from './peers.ts';
 import { outsideScans, scanFilter } from './scans.ts';
 import { inbound } from './inbound.ts';
+import { attemptFilter, trends } from './trends.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
 const HOUR = 3_600_000;
-export const RANGES: Record<string, number> = { '1h': HOUR, '24h': 24 * HOUR, '7d': 168 * HOUR, '30d': 720 * HOUR, '1y': 8760 * HOUR };
+export const RANGES: Record<string, number> = { '1h': HOUR, '24h': 24 * HOUR, '7d': 168 * HOUR, '14d': 336 * HOUR, '30d': 720 * HOUR, '1y': 8760 * HOUR };
 const GROUPS: Record<string, string> = {
   site: 'coalesce(f.site, n.site, f.remote_ip)', domain: 'coalesce(f.domain, n.domain, f.remote_ip)',
   ip: 'f.remote_ip', owner: "coalesce(ip_owner(f.remote_ip), 'Unknown')", country: "coalesce(f.country, '??')", app: "coalesce(a.name, 'Unidentified')",
@@ -176,6 +177,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
           ${FROM} WHERE ${where} AND (f.threat IS NOT NULL OR f.risk IN ('medium', 'high')) ORDER BY f.time DESC LIMIT 200`, ...base),
       };
     }
+    case '/api/trends': return trends(db, since, now, device);
     case '/api/flows': {
       const cond = [where], p = [...base];
       const action = pick('action', ['all', 'allowed', 'blocked'], 'all');
@@ -203,6 +205,14 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         cond.push(only.cond); p.push(only.value);
       }
       if (q.get('peers')) cond.push(PEERS);
+      const attempt = q.get('attempt');
+      if (attempt) {
+        const only = attemptFilter(attempt);
+        if (!only) throw new BadRequest('Unknown attempt');
+        cond.push(only.cond); p.push(...only.values);
+      }
+      const from = Number(q.get('from'));
+      if (from) { cond.push('f.time >= ?'); p.push(from); }
       const before = Number(q.get('before'));
       if (before) { cond.push('f.time < ?'); p.push(before); }
       return { rows: all(`SELECT f.id, f.time, f.kind, f.direction, f.action, f.risk, f.protocol, f.port, f.service, f.device, ${NAME} name, f.device_ip, f.remote_ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, f.remote_name,

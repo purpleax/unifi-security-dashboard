@@ -40,7 +40,7 @@ Considered and left out:
 
 ## 4. Bring it together
 
-- [ ] Attack trends over time
+- [x] Attack trends over time
 - [ ] Incident timeline: everything around one event, in order
 - [ ] Weekly summary
 

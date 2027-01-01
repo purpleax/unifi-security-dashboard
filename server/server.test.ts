@@ -193,7 +193,7 @@ test('a history stored in the old order is rewritten once, with nothing lost', (
     first.close();
     const db = openDb(dir), read = () => db.prepare(`SELECT ${FLOW_COLUMNS} FROM flows ORDER BY rowid`).all().map((r) => ({ ...r }));
     assert.deepEqual(read(), rows.toSorted((a, b) => a.time - b.time).map((r) => Object.fromEntries(FLOW_COLUMNS.map((c) => [c, r[c]]))));
-    assert.equal((db.prepare("SELECT count(*) n FROM sqlite_master WHERE type = 'index' AND name LIKE 'flows_%'").get() as any).n, 3);
+    assert.equal((db.prepare("SELECT count(*) n FROM sqlite_master WHERE type = 'index' AND name LIKE 'flows_%'").get() as any).n, 4);
     saveFlows(db, rows); assert.equal(read().length, 3, 'reading the same connection again still updates it');
     db.close(); openDb(dir).close();
   } finally { rmSync(dir, { recursive: true }); }

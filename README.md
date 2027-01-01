@@ -10,6 +10,7 @@ A self-hosted dashboard showing what the devices on a UniFi network connect to, 
 - **Uploads:** which devices send the most data, where to, and the largest single uploads
 - **Behaviour:** days when a device broke its own pattern, such as a new country, a new port or a large upload, each with its reasons
 - **Security:** connections let in from the internet and what could be letting them in, blocked traffic, intrusion prevention matches, scans from outside, and devices swapping data directly with many strangers
+- **Attack trends:** how blocked attempts from outside change over time, compared with the period before: what stood out, which ports and countries, and which addresses keep coming back
 - **Log:** a searchable history, kept for a year by default
 
 It only reads from the gateway and never changes a setting.
@@ -37,6 +38,7 @@ Open `http://<docker host>:8080` and enter any user name with your `DASHBOARD_PA
 - Behaviour rules use whole days in the `TZ` time zone, so set it to yours.
 - The gateway logs connections it lets in against its own public address, not the device they reach. The dashboard works out the likely device from who else talks to the same address, and marks it "likely". It can show that UPnP is on, but not which ports devices have opened with it.
 - A device that connects directly to ten or more unnamed addresses on five or more networks within a day is listed on the Security page. File sharing and some streaming apps do this, and so does some malware. The gateway doesn't record DNS lookups, so the dashboard can't tell for certain that a connection was made without one.
+- Attack trends counts only what the gateway blocked and recorded. If Region Blocking stops most of it, the page mostly shows the countries you block. Blocked UDP traffic to high ports that attackers don't usually look for is most likely other people's file-sharing apps, so it is counted separately. That is a judgement from the port and protocol, so a few will be wrong. A period is compared with the one before only if the history covers both.
 - The gateway is asked once a minute which devices are connected, so shorter absences can be missed, and it may take a few minutes to notice that a device has gone.
 - A scan alert means one of your devices tried five or more addresses on a port attackers look for (such as Telnet, SSH or Windows file sharing), five or more private addresses on any one port, or ten or more ports on one address, within an hour. Only TCP counts. Traffic between two devices on the same network doesn't pass through the gateway, so a scan that stays inside one network can't be seen.
 - Check-ins are common and mostly harmless: hubs, cameras and phones all do it. The dashboard watches for a week first, then marks new ones. Only one to something on Spamhaus DROP or HaGeZi's list raises an alert. It allows for timing that varies by up to 30%. A check-in needs ten contacts over at least two hours to show, so one that happens less than twice a day won't.

@@ -4,8 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { api, BadRequest } from './api.ts';
-import { watch } from './away.ts';
-import { changed, expect, setAlerts, unexpect, validKey } from './behaviour.ts';
+import { changed, expect, unexpect, validKey } from './behaviour.ts';
 import { startCollector } from './collector.ts';
 import { openDb } from './db.ts';
 import { dataDir, requireConfig } from './gateway.ts';
@@ -57,15 +56,6 @@ const server = createServer(async (req, res) => {
       const device = url.searchParams.get('device') ?? '', key = url.searchParams.get('key') ?? '', value = Number(url.searchParams.get('value') ?? 1);
       if (!device || device.length > 64 || !validKey(key) || !Number.isFinite(value) || value < 0) return json(400, { error: 'Unknown behaviour' });
       if (url.pathname === '/api/expect') expect(db, device, key, value); else unexpect(db, device, key);
-      changed(db);
-      return json(200, { ok: true });
-    }
-    if (req.method === 'POST' && url.pathname === '/api/watch') {
-      const ok = watch(db, url.searchParams.get('device') ?? '', Number(url.searchParams.get('minutes') ?? NaN));
-      return ok ? json(200, { ok }) : json(400, { error: 'Unknown device or time' });
-    }
-    if (req.method === 'POST' && url.pathname === '/api/behaviour-alerts') {
-      setAlerts(db, url.searchParams.get('on') === '1');
       changed(db);
       return json(200, { ok: true });
     }

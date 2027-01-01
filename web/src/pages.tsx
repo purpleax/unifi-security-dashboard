@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ago, bytes, clock, countryName, dateTime, num, params, useData, type Filters, type LogView, type Show } from './lib';
-import { Important } from './Away';
+import { ago, bytes, clock, countryName, dateTime, num, params, post, useData, type Filters, type LogView, type Show } from './lib';
 import { Inbound } from './Inbound';
 import { Action, Bars, Card, Remote, State, Table, TimeChart } from './ui';
 
@@ -19,7 +18,7 @@ export function Overview({ filters, status, dismiss, expected, open, show }: { s
     </div>
     <Card wide title="Alerts" note={status?.alerts.length ? undefined : 'Nothing needs your attention.'}>
       {status?.alerts.length > 0 && <><ul className="alerts">{status.alerts.slice(0, 12).map((a: any) => <li key={a.id}><span className={`mark ${a.severity}`} aria-label={a.severity}>{a.severity === 'good' ? '✓' : '!'}</span>
-        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.kind === 'threat' && <button onClick={() => showThreat(a)}>Show connections</button>}{a.kind === 'listed' && <button onClick={() => show({ device: a.device, range: '30d', listed: a.id.slice(a.id.lastIndexOf(':') + 1) })}>Show connections</button>}{a.kind === 'checkin' && <button onClick={() => show({ device: a.device, range: '7d', q: JSON.parse(a.signals)[0].key.slice(8) })}>Show connections</button>}{a.kind === 'scan' && <button onClick={() => show({ device: a.device, range: '7d', scan: JSON.parse(a.signals)[0].key.slice(5) })}>Show connections</button>}{a.kind === 'peers' && <button onClick={() => show({ device: a.device, range: '7d', peers: '1' })}>Show connections</button>}{a.kind === 'dns' && <button onClick={() => show({ device: a.device, range: '30d', dns: JSON.parse(a.signals)[0].key.slice(4) })}>Show connections</button>}{a.device && a.device !== 'gateway' && <button onClick={() => open(a.device)}>Profile</button>}{a.signals && a.kind !== 'listed' && <><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
+        <div><b>{a.title}</b><small>{a.detail}</small></div><time title={dateTime(a.time)}>{ago(a.time)}</time><span className="buttons">{a.kind === 'threat' && <button onClick={() => showThreat(a)}>Show connections</button>}{a.kind === 'listed' && <button onClick={() => show({ device: a.device, range: '30d', listed: a.id.slice(a.id.lastIndexOf(':') + 1) })}>Show connections</button>}{a.kind === 'checkin' && <button onClick={() => show({ device: a.device, range: '7d', q: JSON.parse(a.signals)[0].key.slice(8) })}>Show connections</button>}{a.kind === 'scan' && <button onClick={() => show({ device: a.device, range: '7d', scan: JSON.parse(a.signals)[0].key.slice(5) })}>Show connections</button>}{a.device && a.device !== 'gateway' && <button onClick={() => open(a.device)}>Profile</button>}{a.kind === 'scan' && <><button title="Stop alerting on this for this device" onClick={() => expected(a)}>Expected</button></>}<button onClick={() => dismiss(a.id)}>Dismiss</button></span></li>)}</ul>
         <p className="foot">{status.alerts.length > 12 && `Showing 12 of ${status.alerts.length === 100 ? 'at least 100' : status.alerts.length}. `}<button onClick={() => dismiss()}>Dismiss all</button></p></>}
     </Card>
     <Card title="Connections over time"><TimeChart rows={d.series} step={d.step} from={d.since} series={[{ key: 'allowed', label: 'Allowed, outbound', color: 'var(--series)' }, { key: 'blocked', label: 'Blocked', color: 'var(--bad)' }]} /></Card>
@@ -29,17 +28,19 @@ export function Overview({ filters, status, dismiss, expected, open, show }: { s
 
 export function Devices({ filters, open }: { filters: Filters; open: (id: string) => void }) {
   const state = useData('/api/devices', params(filters));
-  return <><Important open={open} /><State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see what is normal for it.`}>
+  return <State state={state}>{(d) => <Card wide title="Devices" note={`${d.rows.filter((r: any) => r.online).length} online. Choose one to see what is normal for it.`}>
     <Table empty="No devices yet." rows={d.rows} onRow={(r) => open(r.id)} columns={[
       { label: 'Device', cell: (r) => <><b>{r.name}</b>{Date.now() - r.first_seen < 7 * 86_400_000 && <span className="tag new">New this week</span>}<small>{r.vendor}</small></> },
       { label: 'Status', cell: (r) => r.online ? <span className="tag ok">● Online</span> : <span className="tag">Offline</span> },
       { label: 'IP', cell: (r) => <code>{r.ip}</code> }, { label: 'Network', cell: (r) => r.network },
       { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Destinations', right: true, cell: (r) => num(r.dests) }, { label: 'Countries', right: true, cell: (r) => num(r.countries) },
-      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State></>;
+      { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Uploaded', right: true, cell: (r) => r.up == null ? '–' : bytes(r.up) }, { label: 'First seen', right: true, cell: (r) => ago(r.first_seen) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last_seen) }]} /></Card>}</State>;
 }
 
 export function Security({ filters, open, show }: { show: Show; filters: Filters; open: (device: string) => void }) {
-  const state = useData('/api/security', params(filters));
+  const [tick, setTick] = useState(0);
+  const state = useData('/api/security', { ...params(filters), v: String(tick) });
+  const mark = async (path: string, device: string) => { await post(path, { device, key: 'peers' }); setTick((t) => t + 1); };
   const bars = (rows: any[], sub?: (r: any) => string | undefined) => rows.map((r) => ({ label: r.label, value: r.flows, sub: sub?.(r), id: r.id ?? r.label }));
   const blocked = { action: 'blocked' };
   return <><Inbound filters={filters} open={open} /><State state={state}>{(d) => <>
@@ -50,6 +51,11 @@ export function Security({ filters, open, show }: { show: Show; filters: Filters
     <Card wide title="Scans from outside" note="Addresses that tried five or more different ports, looking for a way in. All of these attempts were blocked, and they happen to every internet connection, so they don't raise an alert."><Table empty="No scans from outside in this period." rows={d.scans.map((r: any) => ({ ...r, id: r.ip }))} onRow={(r) => show({ ...blocked, kind: 'incoming', q: r.ip })} columns={[
       { label: 'Address', cell: (r) => <Remote ip={r.ip} owner={r.owner} listed={r.listed} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Ports tried', right: true, cell: (r) => num(r.tried) }, { label: 'Including', cell: (r) => r.ports },
       { label: 'Attempts', right: true, cell: (r) => num(r.flows) }, { label: 'First seen', right: true, cell: (r) => ago(r.first) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) }]} /></Card>
+    <Card wide title="Swapping data with many strangers" note="Devices that connected directly to ten or more unnamed addresses, on five or more networks, within a day. File sharing and some streaming apps do this, and so does some malware."><Table empty="None of your devices did this in this period." rows={d.peers.map((r: any) => ({ ...r, id: r.device }))} columns={[
+      { label: 'Device', cell: (r) => <button className="link" onClick={() => open(r.device)}>{r.name}</button> }, { label: 'Addresses', right: true, cell: (r) => num(r.addresses) }, { label: 'Countries', right: true, cell: (r) => num(r.countries) },
+      { label: 'Days', right: true, cell: (r) => num(r.days) }, { label: 'Most in a day', right: true, cell: (r) => num(r.busiest) }, { label: 'Sent', right: true, cell: (r) => r.sent == null ? '–' : bytes(r.sent) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) },
+      { label: '', right: true, cell: (r) => <span className="buttons end"><button onClick={() => show({ device: r.device, peers: '1', ...(filters.range === '1h' && { range: '24h' }) })}>Show connections</button>
+        {r.expected ? <button aria-pressed="true" title="Click to stop treating this as expected" onClick={() => mark('/api/unexpect', r.device)}>Expected</button> : <button title="You know what this is" onClick={() => mark('/api/expect', r.device)}>Mark expected</button>}</span> }]} /></Card>
     <Card wide title="On a threat list" note="Outside addresses and names on public lists. Spamhaus DROP and HaGeZi raise an alert when one of your devices gets through to them. IPsum is only a label. Choose a row to see its connections."><Table empty="Nothing in this period was on a list." rows={d.listed} onRow={(r) => show({ action: r.blocked ? 'blocked' : 'allowed', kind: r.incoming ? 'incoming' : 'outgoing', q: r.ip })} columns={[
       { label: 'Address', cell: (r) => <Remote ip={r.ip} domain={r.domain} inferred={r.inferred} owner={r.owner} listed={r.listed} /> }, { label: 'Direction', cell: (r) => r.incoming ? '← from' : '→ to' }, { label: 'Device', cell: (r) => r.devices.replaceAll(',', ', ') },
       { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Times', right: true, cell: (r) => num(r.flows) }, { label: 'Last seen', right: true, cell: (r) => ago(r.last) }, { label: 'Result', cell: (r) => <Action value={r.blocked ? 'blocked' : 'allowed'} /> }]} /></Card>

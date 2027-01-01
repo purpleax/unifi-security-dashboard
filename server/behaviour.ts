@@ -1,9 +1,8 @@
 // Learns what each device normally does and points out days that differ.
-// Everything works on whole local days, so a replay over history and the live
-// check give the same answer. Each signal explains itself; nothing is a black box.
-import { absences, watching } from './away.ts';
+// Everything works on whole local days, so today and earlier days are judged alike. Each signal explains itself; nothing is a black box.
+import { absences } from './away.ts';
 import countryData from './countries.json' with { type: 'json' };
-import { getMeta, setMeta, type Db } from './db.ts';
+import { getMeta, type Db } from './db.ts';
 
 export const LEARN_DAYS = 14;
 const BASELINE_DAYS = 30, VOLUME_DAYS = 7, HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -121,7 +120,7 @@ export function scoreOf(signals: Signal[]) {
   for (const s of signals) if (!s.expected) { const k = s.key.split(':')[0]!; groups.set(k, [...groups.get(k) ?? [], s.weight]); }
   return [...groups.values()].reduce((n, w) => n + Math.max(...w) + (w.length > 2 ? 1 : 0), 0);
 }
-export const ALERT_AT = 2;
+export const NOTABLE = 2;
 export const severityOf = (score: number) => score >= 4 ? 'critical' : 'warning';
 
 // Finished days don't change, so each is summarised once and kept.
@@ -188,7 +187,7 @@ export function assessDay(db: Db, start: number, now: number, learnDays = LEARN_
   return markExpected(db, (only ? [only] : [...today.devices.keys()]).map((d) => assess(d, past, today, common, learnDays)));
 }
 
-// What the rules would have said about each of the last days, without raising anything.
+// What the rules say about each of the last days.
 export function replay(db: Db, now: number, days = 30, learnDays = LEARN_DAYS) {
   const today = dayStart(now), out: Assessment[] = [];
   let judged = 0;
@@ -200,32 +199,9 @@ export function replay(db: Db, now: number, days = 30, learnDays = LEARN_DAYS) {
   return { judged, found: out.reverse() };
 }
 
-export function checkBehaviour(db: Db, now = Date.now()) {
-  if (getMeta(db, 'behaviour_alerts') !== '1') return;
-  const today = dayStart(now);
-  const days = now - today < 2 * HOUR ? [shiftDay(today, -1), today] : [today];
-  // One alert per device and day. It comes back if something new is added after being dismissed.
-  const save = db.prepare(`INSERT INTO alerts (id, time, kind, severity, title, detail, device, signals) VALUES (?, ?, 'behaviour', ?, ?, ?, ?, ?)
-    ON CONFLICT (id) DO UPDATE SET time = excluded.time, severity = excluded.severity, title = excluded.title, detail = excluded.detail, signals = excluded.signals, dismissed = 0`);
-  for (const start of days) for (const a of assessDay(db, start, now)) {
-    if (a.score < ALERT_AT) continue;
-    const signals = a.signals.filter((s) => !s.expected), id = `behaviour:${a.device}:${start}`;
-    const before = db.prepare('SELECT signals FROM alerts WHERE id = ?').get(id) as any;
-    const old = new Set((JSON.parse(before?.signals ?? '[]') as Signal[]).map((s) => s.key));
-    if (before && signals.every((s) => old.has(s.key))) continue;
-    save.run(id, now, severityOf(a.score), `Unusual for ${nameOf(db, a.device)}`, sentence(signals), a.device, JSON.stringify(signals));
-  }
-}
 export const nameOf = (db: Db, device: string): string =>
   (db.prepare('SELECT name FROM devices WHERE mac = ?').get(device) as any)?.name
   ?? (db.prepare('SELECT device_name FROM flows WHERE device = ? ORDER BY time DESC LIMIT 1').get(device) as any)?.device_name ?? device;
-export function sentence(signals: Signal[]) {
-  const parts = signals.toSorted((a, b) => b.weight - a.weight).map((s) => s.text), extra = parts.length - 5;
-  const text = parts.slice(0, 5).join('; ') + (extra > 0 ? `; and ${extra} more` : '');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export const setAlerts = (db: Db, on: boolean) => setMeta(db, 'behaviour_alerts', on ? 1 : 0);
 export function expect(db: Db, device: string, key: string, value: number, now = Date.now()) {
   db.prepare('INSERT INTO expected VALUES (?, ?, ?, ?) ON CONFLICT (device, key) DO UPDATE SET value = max(value, excluded.value), added = excluded.added').run(device, key, value, now);
 }
@@ -240,8 +216,8 @@ function overview(db: Db, now: number) {
   const names = new Map<string, string>();
   const name = (d: string) => names.get(d) ?? names.set(d, nameOf(db, d)).get(d)!;
   return {
-    enabled: getMeta(db, 'behaviour_alerts') === '1', watched, needed: LEARN_DAYS, learnDays, judged, zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    found: found.map((a) => ({ ...a, name: name(a.device), alert: a.score >= ALERT_AT, severity: severityOf(a.score) })),
+    watched, needed: LEARN_DAYS, learnDays, judged, zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    found: found.map((a) => ({ ...a, name: name(a.device), notable: a.score >= NOTABLE, severity: severityOf(a.score) })),
     expected: (db.prepare('SELECT * FROM expected ORDER BY added DESC').all() as any[]).map((e) => ({ ...e, name: name(e.device) })),
   };
 }
@@ -280,7 +256,7 @@ export function profile(db: Db, device: string, now: number) {
     countries: tally((d) => d.countries.keys()), ports: tally((d) => d.ports.keys()), sites: tally((d) => d.sites).slice(0, 40), hours,
     days: [...past, today].map((d) => { const x = d.devices.get(device); return { t: d.start, watched: d.watched, uploads: d.uploads, up: x?.up ?? 0, connections: x?.connections ?? 0, blocked: x?.blocked ?? 0 }; }),
     alerts: db.prepare('SELECT id, time, kind, severity, title, detail, dismissed FROM alerts WHERE device = ? ORDER BY time DESC LIMIT 20').all(device),
-    watching: watching(db, device), absences: absences(db, device), awaySince: Number(getMeta(db, 'away_since') ?? 0),
+    absences: absences(db, device), awaySince: Number(getMeta(db, 'away_since') ?? 0),
     expected: db.prepare('SELECT key, value, added FROM expected WHERE device = ? ORDER BY added DESC').all(device),
   };
 }

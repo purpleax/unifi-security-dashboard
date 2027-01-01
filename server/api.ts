@@ -1,4 +1,3 @@
-import { away } from './away.ts';
 import type { Db } from './db.ts';
 import { getMeta } from './db.ts';
 import { resolverName } from './flow.ts';
@@ -7,7 +6,7 @@ import { checkins } from './checkins.ts';
 import { bypasses } from './dns.ts';
 import { ownerOf } from './owners.ts';
 import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
-import { PEERS } from './peers.ts';
+import { findPeers, PEERS } from './peers.ts';
 import { outsideScans, scanFilter } from './scans.ts';
 import { inbound } from './inbound.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
@@ -137,7 +136,6 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         FROM devices d LEFT JOIN (SELECT f.device, sum(f.count) flows, sum(f.bytes) bytes, sum(f.up) up, count(DISTINCT ${GROUPS.site}) dests,
           count(DISTINCT f.country) countries, sum(CASE WHEN f.action = 'blocked' THEN f.count ELSE 0 END) blocked
           ${FROM} WHERE f.time >= ? AND ${OUTBOUND} GROUP BY f.device) t ON t.device = d.mac ORDER BY d.online DESC, flows DESC`, since) };
-    case '/api/away': return away(db, now);
     case '/api/behaviour': return behaviour(db, now);
     case '/api/profile': {
       if (!device) throw new BadRequest('Choose a device');
@@ -169,7 +167,7 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       const blocked = `${FROM} WHERE ${where} AND f.action = 'blocked'`;
       const count = 'sum(f.count) flows, max(f.time) last';
       return {
-        listed: listedSeen(db, since, device), scans: outsideScans(db, since, device),
+        listed: listedSeen(db, since, device), scans: outsideScans(db, since, device), peers: findPeers(db, since, now, device),
         policies: all(`SELECT coalesce(f.policy, 'Unnamed rule') label, ${count} ${blocked} GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         sources: all(`SELECT f.remote_ip label, ip_owner(f.remote_ip) owner, min(f.country) country, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         targets: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.port) ports, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),

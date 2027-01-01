@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api } from './api.ts';
-import { assessDay, behaviour, changed, checkBehaviour, dayStart, expect, limitFor, replay, setAlerts, shiftDay, unexpect, validKey } from './behaviour.ts';
+import { assessDay, behaviour, changed, dayStart, expect, limitFor, replay, shiftDay, unexpect, validKey } from './behaviour.ts';
 import { openDb, saveFlows, setMeta, type Db } from './db.ts';
 import type { Flow } from './flow.ts';
 
@@ -98,24 +98,8 @@ test('expected behaviour stops counting, unless it grows far beyond what was agr
   assert.equal(assessDay(db, TODAY, NOW)[0]!.score, 4);
 });
 
-test('raises nothing while off, then one alert a day that returns only for something new', () => {
-  const db = steady(), alerts = () => db.prepare("SELECT title, dismissed, detail FROM alerts WHERE kind = 'behaviour'").all() as any[];
-  today(db, { country: 'BR' });
-  checkBehaviour(db, NOW);
-  assert.equal(alerts().length, 0);
-  setAlerts(db, true);
-  checkBehaviour(db, NOW); checkBehaviour(db, NOW);
-  assert.equal(alerts().length, 1);
-  assert.match(alerts()[0].detail, /First contact with Brazil/);
-  db.exec('UPDATE alerts SET dismissed = 1');
-  checkBehaviour(db, NOW);
-  assert.equal(alerts()[0].dismissed, 1);
-  today(db, { port: 23 });
-  checkBehaviour(db, NOW);
-  assert.deepEqual([alerts().length, alerts()[0].dismissed], [1, 0]);
-});
 
-test('replay matches the live check and raises no alerts', () => {
+test('the last days are judged without raising alerts', () => {
   const db = steady(25);
   today(db, { country: 'BR' });
   const { found } = replay(db, NOW, 5);
@@ -126,13 +110,13 @@ test('replay matches the live check and raises no alerts', () => {
 test('behaviour and profile pages work with and without history', () => {
   const get = (db: Db, path: string, q = '') => api(db, path, new URLSearchParams(q), NOW) as any;
   const empty = openDb(':memory:');
-  assert.equal(get(empty, '/api/behaviour').enabled, false);
+  assert.equal(get(empty, '/api/behaviour').found.length, 0);
   assert.equal(get(empty, '/api/profile', 'device=x').learning, 14);
   assert.throws(() => get(empty, '/api/profile'));
   const db = steady();
   today(db, { country: 'BR' });
   changed(db);
-  assert.equal(behaviour(db, NOW).found[0]!.alert, true);
+  assert.equal(behaviour(db, NOW).found[0]!.notable, true);
   const p = get(db, '/api/profile', 'device=cam');
   assert.deepEqual([p.countries[0].label, p.today.connections, p.signals.length, p.days.length], ['US', 1, 1, 31]);
 });

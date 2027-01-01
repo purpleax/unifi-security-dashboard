@@ -1,12 +1,12 @@
 # Roadmap
 
-Each stage builds on the one before, and is finished before the next starts. Every feature stays read-only: nothing here changes a gateway setting.
+Each stage builds on the one before, and is finished before the next starts. Every feature stays read-only: nothing here changes a gateway setting. The aim is live and historical analysis and security insights, so alerts are kept to things that need no tuning.
 
 ## Done
 
 - Connections let in from the internet, and what allows them
-- What each device normally does, and alerts when it changes (off until switched on)
-- DNS bypass alerts
+- What each device normally does, and the days that differ
+- Devices that bypass your DNS
 - Uploads: which devices send the most, and where
 - Marking behaviour as expected
 - One alert per blocked threat, with a running count
@@ -29,20 +29,22 @@ Later stages need to tell a known service from an unknown address.
 
 ## 3. Watch the home
 
-- [x] Alert when an important device goes offline. You choose the devices and how long each may be away, since some battery devices only connect once a day. Keeps a record of when each one left and returned
+- [x] A record of when each device left the network and returned
 
 Considered and left out:
 
+- Alerts when a chosen device goes offline: each one would need its own time limit
 - Alerts for smart devices contacting new companies: they would need regular tuning. This dashboard is mainly for live and historical analysis and security insights
 - Quiet hours: most smart devices are active around the clock, and the Behaviour page already learns each device's usual hours
 - Map of which devices talk to each other: traffic inside one network doesn't pass through the gateway, so there is nothing to draw. Worth another look if smart devices are moved to a network of their own
 
 ## 4. Bring it together
 
-- [ ] Incident timeline: everything around one event, in order
-- [ ] Risk score for each device
 - [ ] Attack trends over time
+- [ ] Incident timeline: everything around one event, in order
 - [ ] Weekly summary
+
+Left out: a risk score for each device, because it would need regular tuning.
 
 ## 5. Claude analysis (optional)
 

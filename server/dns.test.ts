@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { api } from './api.ts';
 import { expect, validKey } from './behaviour.ts';
 import { openDb, saveFlows, setMeta } from './db.ts';
-import { bypasses, checkDns, chosenDns, dnsProvider } from './dns.ts';
+import { bypasses, chosenDns, dnsProvider } from './dns.ts';
 import { toRow } from './flow.ts';
 
 const NOW = 1_800_000_000_000;
@@ -41,19 +41,11 @@ test('flags other services, but not the gateway or the chosen one however it is 
   assert.deepEqual(found(db), [['Google DNS', ['Plain', 'Encrypted (DoT)'], 10], ['100.64.0.2', ['Plain'], 1]]);
 });
 
-test('alerts once per device and service, not for blocked or expected use', () => {
-  const alerts = (db: any) => db.prepare("SELECT title, detail, dismissed FROM alerts WHERE kind = 'dns'").all() as any[];
-  const db = setup(flow('8.8.8.8', 53), flow('9.9.9.9', 53, { action: 'blocked' }));
-  checkDns(db, NOW); db.exec('UPDATE alerts SET dismissed = 1');
-  saveFlows(db, [flow('8.8.4.4', 53)]); checkDns(db, NOW);
-  assert.equal(alerts(db).length, 1);
-  assert.deepEqual([alerts(db)[0].title, alerts(db)[0].dismissed], ['TV is bypassing your DNS', 1]);
-  assert.match(alerts(db)[0].detail, /^5 plain DNS connections to Google DNS \(8\.8\.8\.8\) instead of Control D$/);
-  const quiet = setup(flow('8.8.8.8', 53)); expect(quiet, 'tv', 'dns:Google DNS', 1); checkDns(quiet, NOW);
-  assert.equal(alerts(quiet).length, 0);
-  assert.equal(bypasses(quiet, 0).bypass[0].expected, true);
-  const unknown = openDb(':memory:'); saveFlows(unknown, [flow('8.8.8.8', 53)]); checkDns(unknown, NOW);
-  assert.equal(alerts(unknown).length, 0, 'silent until the chosen service is known');
+test('expected use is marked, and nothing is judged until the chosen service is known', () => {
+  const db = setup(flow('8.8.8.8', 53), flow('8.8.4.4', 53)); expect(db, 'tv', 'dns:Google DNS', 1);
+  assert.deepEqual(bypasses(db, 0).bypass.map((b) => [b.provider, b.flows, b.expected]), [['Google DNS', 10, true]]);
+  const unknown = openDb(':memory:'); saveFlows(unknown, [flow('8.8.8.8', 53)]);
+  assert.equal(bypasses(unknown, 0).bypass.length, 0);
 });
 
 test('the log opens on exactly the connections counted', () => {

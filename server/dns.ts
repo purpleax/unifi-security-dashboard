@@ -2,7 +2,6 @@
 import { getMeta, type Db } from './db.ts';
 import { isPrivate, resolverName } from './flow.ts';
 
-const DAY = 86_400_000;
 // Names used for DNS over HTTPS. On port 443 nothing else gives it away, so an
 // unlisted service looks like ordinary web traffic and can't be spotted.
 const RELAY = 'iCloud Private Relay';
@@ -64,7 +63,7 @@ export function dnsUse(db: Db, since: number, device: string | null) {
   };
 }
 
-// One line per device and service, which is how bypasses are shown and alerted on.
+// One line per device and service, which is how bypasses are shown.
 export function bypasses(db: Db, since: number, device: string | null = null) {
   const { chosen, rows } = dnsUse(db, since, device), out = new Map<string, any>();
   for (const r of rows) {
@@ -79,16 +78,3 @@ export function bypasses(db: Db, since: number, device: string | null = null) {
   return { chosen, rows, bypass: [...out.values()].sort((a, b) => Number(a.expected) - Number(b.expected) || b.flows - a.flows) };
 }
 
-// Alerts once per device and service: a speaker with a fixed DNS server would otherwise alert for ever.
-export function checkDns(db: Db, now = Date.now()) {
-  const save = db.prepare(`INSERT OR IGNORE INTO alerts (id, time, kind, severity, title, detail, device, signals) VALUES (?, ?, 'dns', 'warning', ?, ?, ?, ?)`);
-  const { chosen, bypass } = bypasses(db, now - 7 * DAY);
-  for (const b of bypass) {
-    const allowed = b.flows - b.blocked;
-    if (b.expected || !allowed) continue; // blocked attempts didn't bypass anything
-    const known = b.provider !== b.ips[0];
-    const mine = chosen!.providers.join(' or ') || 'your gateway';
-    const text = b.provider === RELAY ? `${allowed.toLocaleString('en')} ${allowed === 1 ? 'connection' : 'connections'} through iCloud Private Relay, which hides lookups and websites from ${mine} and this dashboard` : `${allowed.toLocaleString('en')} ${b.types.map((t: string) => t.toLowerCase().replace(/do([th])/, (_, x) => `Do${x.toUpperCase()}`)).join(' and ')} DNS ${allowed === 1 ? 'connection' : 'connections'} to ${known ? `${b.provider} (${b.ips.slice(0, 3).join(', ')})` : `an unrecognised server (${b.provider})`} instead of ${mine}`;
-    save.run(`dns:${b.device}:${b.provider}`, b.last, `${b.name} is bypassing your DNS`, text, b.device, JSON.stringify([{ key: `dns:${b.provider}`, value: 1, weight: 2, text }]));
-  }
-}

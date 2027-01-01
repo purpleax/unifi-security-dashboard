@@ -1,46 +1,30 @@
-import { transaction, type Db } from './db.ts';
+import type { Db } from './db.ts';
 import { ownerOf } from './owners.ts';
 
 // A device swapping data directly with many strangers, as file sharing, some streaming apps and
 // some malware do. Ordinary apps talk to a few companies, nearly always by name.
 const DAY = 24 * 3_600_000;
-const ADDRESSES = 10, NETWORKS = 5, QUIET = 7 * DAY;
+const ADDRESSES = 10, NETWORKS = 5;
 // Needs ip_names joined as n. Leaves out web traffic, DNS, and the servers that help set up calls.
 export const PEERS = `f.kind = 'external' AND f.direction <> 'incoming' AND f.action <> 'blocked' AND f.protocol = 'UDP' AND f.port >= 1024
   AND f.port NOT IN (3478, 3479, 5349, 19302) AND f.domain IS NULL AND n.domain IS NULL`;
 
-export interface Peers { device: string; name: string; addresses: number; countries: number; sent: number; last: number }
-
-export function findPeers(db: Db, now: number): Peers[] {
-  const rows = db.prepare(`SELECT f.device, coalesce(d.name, f.device_name) name, f.remote_ip ip, f.country, sum(f.up) up, max(f.time) last
+// Devices that did this on at least one day. Days are counted back from now, and always at least one.
+export function findPeers(db: Db, since: number, now: number, device: string | null = null) {
+  const rows = db.prepare(`SELECT f.device, coalesce(d.name, f.device_name) name, CAST((? - f.time) / ${DAY} AS INTEGER) day, f.remote_ip ip, f.country, sum(f.up) up, max(f.time) last
     FROM flows f LEFT JOIN ip_names n ON n.ip = f.remote_ip LEFT JOIN devices d ON d.mac = f.device
-    WHERE f.time >= ? AND f.time <= ? AND f.device <> 'gateway' AND ${PEERS} GROUP BY f.device, f.remote_ip`).all(now - DAY, now) as any[];
-  const devices = new Map<string, Peers & { where: Set<string>; networks: Set<string> }>();
-  for (const r of rows) {
-    let p = devices.get(r.device);
-    if (!p) devices.set(r.device, p = { device: r.device, name: r.name, addresses: 0, countries: 0, sent: 0, last: 0, where: new Set(), networks: new Set() });
-    p.addresses++; p.sent += r.up ?? 0; p.last = Math.max(p.last, r.last);
-    if (r.country) p.where.add(r.country);
+    WHERE f.time >= ? AND f.time <= ? AND f.device <> 'gateway' ${device ? 'AND f.device = ?' : ''} AND ${PEERS} GROUP BY f.device, day, f.remote_ip`).all(now, Math.min(since, now - DAY), now, ...(device ? [device] : [])) as any[];
+  const days = new Map<string, any[]>();
+  for (const r of rows) { const key = `${r.device} ${r.day}`; const list = days.get(key); if (list) list.push(r); else days.set(key, [r]); }
+  const found = new Map<string, { device: string; name: string; days: number; busiest: number; sent: number | null; last: number; ips: Set<string>; where: Set<string> }>();
+  for (const list of days.values()) {
     // Without the owner list, the first half of the address is near enough.
-    p.networks.add(ownerOf(r.ip) ?? r.ip.split(/[.:]/).slice(0, 2).join('.'));
+    if (list.length < ADDRESSES || new Set(list.map((r) => ownerOf(r.ip) ?? r.ip.split(/[.:]/).slice(0, 2).join('.'))).size < NETWORKS) continue;
+    const { device, name } = list[0], p = found.get(device) ?? { device, name, days: 0, busiest: 0, sent: null, last: 0, ips: new Set(), where: new Set() };
+    p.days++; p.busiest = Math.max(p.busiest, list.length);
+    for (const r of list) { p.ips.add(r.ip); if (r.country) p.where.add(r.country); if (r.up !== null) p.sent = (p.sent ?? 0) + r.up; p.last = Math.max(p.last, r.last); }
+    found.set(device, p);
   }
-  return [...devices.values()].filter((p) => p.addresses >= ADDRESSES && p.networks.size >= NETWORKS).map(({ where, networks, ...p }) => ({ ...p, countries: where.size }));
-}
-
-const size = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`;
-
-export function checkPeers(db: Db, now = Date.now()) {
-  const found = findPeers(db, now), expected = db.prepare("SELECT 1 FROM expected WHERE device = ? AND key = 'peers'"), known = db.prepare('SELECT time, dismissed FROM alerts WHERE id = ?');
-  const save = db.prepare("INSERT OR REPLACE INTO alerts (id, time, kind, severity, title, detail, dismissed, device, signals) VALUES (?, ?, 'peers', 'warning', 'Swapping data with many strangers', ?, ?, ?, ?)");
-  transaction(db, () => {
-    for (const p of found) {
-      if (expected.get(p.device)) continue;
-      const id = `peers:${p.device}`, old = known.get(id) as any;
-      if (old && p.last <= old.time) continue;
-      // One alert for each device, kept up to date. Once dismissed, it only returns after a quiet week.
-      const dismissed = old && p.last - old.time < QUIET ? old.dismissed : 0;
-      const text = `${p.name} connected directly to ${p.addresses.toLocaleString('en')} unnamed addresses in ${p.countries === 1 ? 'one country' : `${p.countries} countries`} within a day${p.sent >= 1000 ? `, and sent them ${size(p.sent)}` : ''}. File sharing and some streaming apps do this, and so does some malware`;
-      save.run(id, p.last, text, dismissed, p.device, JSON.stringify([{ key: 'peers', value: 1, weight: 2, text }]));
-    }
-  });
+  const expected = db.prepare("SELECT 1 FROM expected WHERE device = ? AND key = 'peers'");
+  return [...found.values()].map(({ ips, where, ...p }) => ({ ...p, addresses: ips.size, countries: where.size, expected: Boolean(expected.get(p.device)) })).sort((a, b) => b.addresses - a.addresses);
 }

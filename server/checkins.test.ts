@@ -37,7 +37,7 @@ test('uses when each connection began, not when it ended', () => {
   assert.equal(list(db).rows[0].regular, 1);
 });
 
-test('what was already happening is listed quietly, and a new one alerts once', () => {
+test('what was already happening and what starts later are both listed, and only the later one is new', () => {
   const db = watching(NOW - 30 * DAY);
   saveFlows(db, beats(NOW - 10 * HOUR, 60, 10 * MIN).map((t) => flow(t)));
   checkCheckins(db, NOW);
@@ -45,8 +45,7 @@ test('what was already happening is listed quietly, and a new one alerts once', 
   const later = NOW + 2 * DAY;
   saveFlows(db, [...beats(later - 5 * HOUR, 60, 5 * MIN).map((t) => flow(t, { remote_ip: '198.51.100.4', domain: 'new.example', site: 'new.example' })), ...beats(later - 5 * HOUR, 30, 10 * MIN).map((t) => flow(t))]);
   checkCheckins(db, later); checkCheckins(db, later + 5 * MIN);
-  assert.deepEqual(alerts(db).map((a) => [a.title, a.severity]), [['New regular check-in', 'warning']]);
-  assert.match(alerts(db)[0].detail, /^Camera contacts new\.example about every 5 minutes: 60 times over 5 hours\. First seen contacting 198\.51\.100\.4 on 17 Jun$/);
+  assert.equal(alerts(db).length, 0);
   assert.deepEqual(list(db, later).rows.map((r: any) => [r.dest, r.new, r.running]).sort(), [['203.0.113.9', 0, true], ['new.example', 1, true]]);
   assert.equal(list(db, later + 3 * HOUR).rows.some((r: any) => r.running), false);
 });
@@ -60,7 +59,7 @@ test('an old check-in that had stopped is not taken for a new one', () => {
   assert.deepEqual([list(db).rows.length, alerts(db).length], [1, 0]);
 });
 
-test('nothing alerts in the first week, except a threat list match, even if expected', () => {
+test('only a check-in to something on a threat list alerts, once, even if expected', () => {
   forgetLists(); loadList({ ...LISTS[0]!, least: 1 }, '{"cidr":"203.0.113.0/24"}'); loadList({ ...LISTS[2]!, least: 1 }, '198.51.100.4\n');
   const db = watching(NOW - 3 * DAY);
   checkCheckins(db, NOW - DAY);
@@ -68,13 +67,13 @@ test('nothing alerts in the first week, except a threat list match, even if expe
   saveFlows(db, beats(NOW - 5 * HOUR, 60, 5 * MIN).flatMap((t) => ['203.0.113.9', '198.51.100.4', '192.0.2.1'].map((remote_ip) => flow(t, { remote_ip, action: 'blocked' }))));
   checkCheckins(db, NOW); checkCheckins(db, NOW + 5 * MIN);
   assert.deepEqual(alerts(db).map((a) => [a.title, a.severity]), [['Regular check-in to something on a threat list: Spamhaus DROP', 'critical']]);
-  assert.match(alerts(db)[0].detail, /all blocked/);
+  assert.match(alerts(db)[0].detail, /^Camera contacts 203\.0\.113\.9 about every 5 minutes: 60 times over 5 hours, all blocked\. First seen contacting 203\.0\.113\.9 on /);
   // The same pattern carrying on after the first week is still not new.
   checkCheckins(db, NOW + 5 * DAY); assert.equal(alerts(db).length, 1);
   forgetLists();
 });
 
-test('a check-in marked as expected raises nothing', () => {
+test('a check-in can be marked as expected', () => {
   const db = watching(NOW - 30 * DAY);
   checkCheckins(db, NOW - DAY);
   assert.ok(validKey('checkin:203.0.113.9') && validKey('checkin:2001:db8::1') && !validKey('checkin:<b>'));

@@ -24,7 +24,7 @@ export function Checkins({ filters, show, open }: { filters: Filters; show: Show
         {r.expected ? <button aria-pressed="true" title="Click to stop treating this as expected" onClick={() => mark('/api/unexpect', r)}>Expected</button> : <button title="You know what this is" onClick={() => mark('/api/expect', r)}>Mark expected</button>}</span> }]} />;
     return <>
       <p className="intro">Devices that contact the same place at steady intervals. Most are harmless, such as a hub keeping in touch with its app, but malware does it too. Look for a device or destination you don't recognise. {!d.checked ? 'The first check runs within a few minutes.'
-        : learning ? `Still learning what's normal${d.learned ? ` until ${dateTime(d.learned)}` : ''}. Until then, only a check-in to something on a threat list raises an alert.` : 'A new one raises an alert.'}</p>
+        : learning ? `Still learning what's normal${d.learned ? ` until ${dateTime(d.learned)}` : ''}. Until then, nothing is marked as new.` : 'New ones are marked.'} Only a check-in to something on a threat list raises an alert.</p>
       <Card wide title="Happening now">{table(true, d.checked ? 'No regular check-ins at the moment.' : 'Not checked yet.')}</Card>
       <Card wide title="Stopped" note="Seen in the last 90 days. A device that is switched off or asleep appears here too.">{table(false, 'None.')}</Card>
     </>;

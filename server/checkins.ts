@@ -68,7 +68,7 @@ export function checkCheckins(db: Db, now = Date.now()) {
   const save = db.prepare(`INSERT INTO checkins (device, dest, ip, ports, country, listed, every, contacts, regular, lasted, sent, blocked, first, last, new, warned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (device, dest) DO UPDATE SET ip = excluded.ip, ports = excluded.ports, country = excluded.country, listed = excluded.listed, every = excluded.every, contacts = excluded.contacts, regular = excluded.regular,
       lasted = excluded.lasted, sent = excluded.sent, blocked = excluded.blocked, last = max(last, excluded.last), warned = excluded.warned`);
-  const expected = db.prepare('SELECT 1 FROM expected WHERE device = ? AND key = ?'), contact = db.prepare('SELECT min(time) t FROM flows WHERE device = ? AND remote_ip = ?');
+  const contact = db.prepare('SELECT min(time) t FROM flows WHERE device = ? AND remote_ip = ?');
   const alert = db.prepare(`INSERT OR REPLACE INTO alerts (id, time, kind, severity, title, detail, device, signals) VALUES (?, ?, 'checkin', ?, ?, ?, ?, ?)`);
   const store = (f: Found, isNew: boolean, warned: boolean) => save.run(f.device, f.dest, f.ip, f.ports, f.country, f.listed, f.every, f.contacts, f.regular, f.lasted, f.sent, f.blocked, f.started, f.last, Number(isNew), Number(warned));
   const first = getMeta(db, 'checkins_since') === undefined;
@@ -85,14 +85,14 @@ export function checkCheckins(db: Db, now = Date.now()) {
   transaction(db, () => {
     for (const f of past) store(f, false, false);
     for (const f of found) {
-      const row = known.get(f.device, f.dest) as any, bad = serious(f.listed), key = `checkin:${f.dest}`;
+      const row = known.get(f.device, f.dest) as any, bad = serious(f.listed);
       const isNew = !row && !first && f.started >= learned;
-      const raise = bad ? !row?.warned : isNew && !expected.get(f.device, key);
       store(f, isNew, Boolean(row?.warned) || bad);
-      if (!raise) continue;
+      // Everything else is only listed on the page. One to something on a threat list is worth an alert, once.
+      if (!bad || row?.warned) continue;
       const owner = ownerOf(f.ip), hours = Math.max(2, Math.round(f.lasted / HOUR));
       const text = `${f.name} contacts ${f.dest}${owner ? ` (${owner})` : ''} about ${spoken(f.every)}: ${f.contacts.toLocaleString('en')} times over ${hours} hours${f.blocked === 1 ? ', all blocked' : ''}. First seen contacting ${f.ip} on ${day((contact.get(f.device, f.ip) as any).t)}`;
-      alert.run(`checkin:${f.device}:${f.dest}`, f.last, bad ? 'critical' : 'warning', bad ? `Regular check-in to something on a threat list: ${f.listed}` : 'New regular check-in', text, f.device, JSON.stringify([{ key, value: 1, weight: 2, text }]));
+      alert.run(`checkin:${f.device}:${f.dest}`, f.last, 'critical', `Regular check-in to something on a threat list: ${f.listed}`, text, f.device, JSON.stringify([{ key: `checkin:${f.dest}`, value: 1, weight: 2, text }]));
     }
     db.prepare('DELETE FROM checkins WHERE last < ?').run(now - FORGET);
     if (first) setMeta(db, 'checkins_since', now);

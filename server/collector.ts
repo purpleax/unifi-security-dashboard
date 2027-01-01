@@ -1,12 +1,11 @@
 import countryData from './countries.json' with { type: 'json' };
 import { call, CertificateChanged, dataDir } from './gateway.ts';
 import { trackAway } from './away.ts';
-import { checkBehaviour, forgetDays } from './behaviour.ts';
+import { forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { checkCheckins } from './checkins.ts';
-import { checkDns, chosenDns } from './dns.ts';
+import { chosenDns } from './dns.ts';
 import { keepOwners } from './owners.ts';
-import { checkPeers } from './peers.ts';
 import { checkScans } from './scans.ts';
 import { refreshBlocked, threatAlerts } from './threats.ts';
 import { keepList, listedAlerts, LISTS, recheckListed } from './threatlists.ts';
@@ -260,7 +259,7 @@ export function startCollector(db: Db) {
   }));
   every(5 * MIN, async () => {
     if (backfilling || !getMeta(db, 'flows_until')) return;
-    for (const [name, check] of [['behaviour', checkBehaviour], ['DNS', checkDns], ['check-in', checkCheckins], ['scan', checkScans], ['peer-to-peer', checkPeers]] as const) {
+    for (const [name, check] of [['check-in', checkCheckins], ['scan', checkScans]] as const) {
       try { check(db); } catch (e) { console.error(`${name} check:`, e); }
     }
   });

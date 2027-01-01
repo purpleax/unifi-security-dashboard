@@ -5,6 +5,7 @@ import { forgetDays } from './behaviour.ts';
 import { addAlert, getMeta, saveFlows, setMeta, transaction, type Db } from './db.ts';
 import { checkCheckins } from './checkins.ts';
 import { chosenDns } from './dns.ts';
+import type { Notice } from './pages.ts';
 import { keepOwners } from './owners.ts';
 import { checkScans } from './scans.ts';
 import { refreshBlocked, threatAlerts } from './threats.ts';
@@ -207,7 +208,7 @@ function prune(db: Db) {
   db.prepare('DELETE FROM ip_names WHERE seen < ?').run(cutoff);
 }
 
-export function startCollector(db: Db) {
+export function startCollector(db: Db, tell: (notice: Notice) => void = () => {}) {
   let certificateError: string | undefined;
   const every = (ms: number, work: () => Promise<unknown>) => {
     const loop = async () => {
@@ -225,9 +226,9 @@ export function startCollector(db: Db) {
   every(DAY, () => run('home country', () => collectHome(db)));
   every(DAY, () => run('app names', () => collectApps(db)));
   every(HOUR, () => run('DNS settings', () => collectChosenDns(db)));
-  if (process.env.NETWORK_OWNERS !== 'off') every(HOUR, () => run('network owners', async () => { if (await keepOwners(dataDir)) refreshBlocked(db); }));
+  if (process.env.NETWORK_OWNERS !== 'off') every(HOUR, () => run('network owners', async () => { if (await keepOwners(dataDir)) { tell('owners'); refreshBlocked(db); } }));
   if (process.env.THREAT_LISTS !== 'off') every(HOUR, async () => {
-    for (const list of LISTS) await run(`threat list ${list.name}`, () => keepList(list, dataDir, () => recheckListed(db)));
+    for (const list of LISTS) await run(`threat list ${list.name}`, () => keepList(list, dataDir, () => { tell('lists'); recheckListed(db); }));
   });
   every(HOUR, () => run('ways in', () => collectWaysIn(db)));
   every(5 * MIN, () => run('security log', async () => {
@@ -253,7 +254,7 @@ export function startCollector(db: Db) {
       if (!repaired) setMeta(db, 'history_complete', 1);
       if (full) fullPass = now;
     } finally {
-      if (backfilling) forgetDays(db);
+      if (backfilling) { forgetDays(db); tell('history'); }
       backfilling = false;
     }
   }));

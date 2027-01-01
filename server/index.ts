@@ -1,4 +1,3 @@
-import { setImmediate as breathe } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -8,11 +7,15 @@ import { changed, expect, unexpect, validKey } from './behaviour.ts';
 import { startCollector } from './collector.ts';
 import { openDb } from './db.ts';
 import { dataDir, requireConfig } from './gateway.ts';
+import { openPages } from './pages.ts';
 import { dismiss, foldOldAlerts } from './threats.ts';
 
 requireConfig();
 const db = openDb(dataDir);
 foldOldAlerts(db);
+const pages = openPages(dataDir);
+// These two are asked for every few seconds and take no time, and only this thread knows what has just arrived.
+const QUICK = ['/api/status', '/api/live'];
 const dist = join(import.meta.dirname, '..', 'dist');
 const password = process.env.DASHBOARD_PASSWORD ?? '';
 const port = Number(process.env.PORT) || 8080;
@@ -30,7 +33,6 @@ function allowed(header = '') {
   return timingSafeEqual(digest(given.slice(given.indexOf(':') + 1)), digest(password));
 }
 
-let turn: Promise<unknown> = Promise.resolve();
 const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -57,14 +59,12 @@ const server = createServer(async (req, res) => {
       if (!device || device.length > 64 || !validKey(key) || !Number.isFinite(value) || value < 0) return json(400, { error: 'Unknown behaviour' });
       if (url.pathname === '/api/expect') expect(db, device, key, value); else unexpect(db, device, key);
       changed(db);
+      pages.tell('behaviour');
       return json(200, { ok: true });
     }
     if (req.method !== 'GET') return json(405, { error: 'Not allowed' });
     if (url.pathname.startsWith('/api/')) {
-      // One at a time, with a pause between, so a page full of questions can't hold up reading the gateway.
-      const answer = turn.catch(() => {}).then(() => breathe()).then(() => api(db, url.pathname, url.searchParams));
-      turn = answer;
-      const body = await answer;
+      const body = QUICK.includes(url.pathname) ? api(db, url.pathname, url.searchParams) : await pages.ask(url.pathname, url.search.slice(1));
       return body === undefined ? json(404, { error: 'Not found' }) : json(200, body);
     }
     const file = normalize(join(dist, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
@@ -80,5 +80,5 @@ const server = createServer(async (req, res) => {
   }
 });
 server.listen(port, bind, () => console.log(`Dashboard on http://${bind}:${port}${password ? '' : ' (no password set)'}`));
-startCollector(db);
-for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => { db.close(); process.exit(0); });
+startCollector(db, pages.tell);
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, async () => { await pages.close(); db.close(); process.exit(0); });

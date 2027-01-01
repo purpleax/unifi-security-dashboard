@@ -10,6 +10,20 @@ export const FLOW_COLUMNS = ['id', 'time', 'duration', 'count', 'kind', 'directi
   'device', 'device_name', 'device_ip', 'device_network', 'remote_ip', 'remote_name', 'domain', 'site', 'country', 'app', 'bytes', 'up',
   'policy', 'policy_type', 'threat', 'threat_category'] as const satisfies readonly (keyof Flow)[];
 
+function addFunctions(db: DatabaseSync) {
+  db.function('ip_owner', (ip) => ownerOf(String(ip)));
+  db.function('listed', (ip, name) => listedOn(String(ip), name === null ? null : String(name)));
+  db.function('dns_provider', { deterministic: true }, (ip, port, domain) => dnsProvider(String(ip), port === null ? null : Number(port), domain === null ? null : String(domain)));
+}
+
+// A second way in, for working out pages while the first one records.
+export function openReader(dir: string) {
+  const db = new DatabaseSync(join(dir, 'history.db'), { readOnly: true });
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -65536; PRAGMA temp_store = MEMORY');
+  addFunctions(db);
+  return db;
+}
+
 export function openDb(dir: string) {
   if (dir !== ':memory:') mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(dir === ':memory:' ? dir : join(dir, 'history.db'));
@@ -23,6 +37,7 @@ export function openDb(dir: string) {
       policy TEXT, policy_type TEXT, threat TEXT, threat_category TEXT, up INTEGER);
     CREATE INDEX IF NOT EXISTS flows_time ON flows (time);
     CREATE INDEX IF NOT EXISTS flows_attempts ON flows (time) WHERE direction = 'incoming' AND action = 'blocked';
+    CREATE INDEX IF NOT EXISTS flows_blocked ON flows (time) WHERE action = 'blocked';
     CREATE INDEX IF NOT EXISTS flows_device ON flows (device, time);
     CREATE INDEX IF NOT EXISTS flows_remote ON flows (remote_ip, time);
     -- Domains learned for an IP from flows that did carry one.
@@ -46,9 +61,7 @@ export function openDb(dir: string) {
     CREATE TABLE IF NOT EXISTS apps (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
   `);
-  db.function('ip_owner', (ip) => ownerOf(String(ip)));
-  db.function('listed', (ip, name) => listedOn(String(ip), name === null ? null : String(name)));
-  db.function('dns_provider', { deterministic: true }, (ip, port, domain) => dnsProvider(String(ip), port === null ? null : Number(port), domain === null ? null : String(domain)));
+  addFunctions(db);
   // Databases made before uploads and behaviour alerts were added.
   const has = (table: string, column: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === column);
   if (!has('flows', 'up')) db.exec('ALTER TABLE flows ADD COLUMN up INTEGER');

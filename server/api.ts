@@ -59,8 +59,9 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
       return {
         now, wan, sources, backfilling, flowsUntil: Number(getMeta(db, 'flows_until') ?? 0), oldest: one('SELECT min(time) t FROM flows').t,
         alerts: all('SELECT * FROM alerts WHERE dismissed = 0 ORDER BY time DESC LIMIT 100'),
-        devices: recentDevices(() => all(`SELECT device id, ${NAME} name FROM (SELECT DISTINCT device, device_name FROM flows WHERE time >= ?) f LEFT JOIN devices d ON d.mac = f.device
-          GROUP BY device ORDER BY name COLLATE NOCASE`, now - RANGES['30d']!)),
+        devices: recentDevices(() => all(`WITH RECURSIVE ids (seen) AS (SELECT min(device) FROM flows UNION ALL SELECT (SELECT min(f.device) FROM flows f WHERE f.device > ids.seen) FROM ids WHERE ids.seen IS NOT NULL)
+          SELECT ids.seen id, coalesce(d.name, (SELECT f.device_name FROM flows f WHERE f.device = ids.seen ORDER BY f.time DESC LIMIT 1)) name FROM ids LEFT JOIN devices d ON d.mac = ids.seen
+          WHERE ids.seen IS NOT NULL AND (SELECT max(f.time) FROM flows f WHERE f.device = ids.seen) >= ? ORDER BY name COLLATE NOCASE`, now - RANGES['30d']!)),
       };
     }
     case '/api/overview': {

@@ -99,4 +99,5 @@ export async function keepOwners(dir: string, now = Date.now(), get: () => Promi
   replaceFile(file, gz);
   return true;
 }
+export async function loadSavedOwners(dir: string) { await loadGently(readFileSync(join(dir, 'ip-owners.tsv.gz'))); }
 export const forgetOwners = () => { v4 = v6 = undefined; names = []; known.clear(); };

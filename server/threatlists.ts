@@ -68,6 +68,9 @@ export function loadList(list: List, text: string) {
   loaded.set(list.name, next);
   known.clear();
 }
+export function loadSavedLists(dir: string) {
+  for (const list of LISTS) if (existsSync(join(dir, list.file))) loadList(list, readFileSync(join(dir, list.file), 'utf8'));
+}
 export const forgetLists = () => { loaded.clear(); known.clear(); };
 
 // Loads the saved copy, and fetches a new one each day. A bad download never replaces a good

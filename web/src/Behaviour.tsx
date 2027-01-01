@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ago, bytes, countryName, dateTime, num, post, useData } from './lib';
 import { TimeAway } from './Away';
-import { Bars, Card, Empty, State, Table, TimeChart } from './ui';
+import { Bars, Card, Empty, State, Table, TimeChart, TimelineButton } from './ui';
 
 const VOLUMES = [['up', 'Uploaded', bytes], ['connections', 'Connections', num], ['destinations', 'Destinations', num], ['blocked', 'Blocked', num]] as const;
 const day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
@@ -32,7 +32,8 @@ export function Behaviour({ device, open }: { device: string; open: (id: string)
         <Table empty={d.judged ? 'Nothing unusual found.' : 'Nothing to check yet. This needs a few full days of history.'} rows={rows.map((r: any) => ({ ...r, id: `${r.device} ${r.day}` }))} columns={[
           { label: 'Day', cell: (r) => day(r.day) }, { label: 'Device', cell: (r) => <button className="link" onClick={() => open(r.device)}>{r.name}</button> },
           { label: 'Level', cell: (r) => !r.notable ? <span className="tag">Minor</span> : r.severity === 'critical' ? <span className="tag bad">! Very unusual</span> : <span className="tag">! Unusual</span> },
-          { label: 'What was different', cell: (r) => <Signals device={r.device} signals={r.signals} done={again} /> }]} />
+          { label: 'What was different', cell: (r) => <Signals device={r.device} signals={r.signals} done={again} /> },
+          { label: '', right: true, cell: (r) => <span className="buttons end"><TimelineButton event={{ device: r.device, day: String(r.day), key: r.signals[0].key }} /></span> }]} />
       </Card>
       <Card wide title="Marked as expected"><Expected rows={d.expected.filter((e: any) => !device || e.device === device)} done={again} showDevice /></Card>
     </>;
@@ -64,7 +65,7 @@ export function Profile({ id, go }: { id: string; go: (change: any) => void }) {
       <Card title="Ports" note="Days used in the last 30, before today."><Bars unit="d" empty="None yet." rows={pick(d.ports, d.today.ports, (s) => s)} /></Card>
       <Card title="Regular destinations" note="Days contacted in the last 30, before today. Addresses without a name are grouped."><Bars unit="d" empty="None yet." rows={d.sites.slice(0, 12).map((r: any) => ({ label: r.label, value: r.days, id: r.label }))} /></Card>
       <Card title="Active hours" note={`Connections by hour of day over the last 30 days (${d.zone}).`}><Hours values={d.hours} /></Card>
-      <Card title="Recent alerts"><Table empty="None." rows={d.alerts} columns={[{ label: 'When', cell: (r) => dateTime(r.time) }, { label: 'Alert', cell: (r) => <>{r.title}<small>{r.detail}</small></> }]} /></Card>
+      <Card title="Recent alerts"><Table empty="None." rows={d.alerts} columns={[{ label: 'When', cell: (r) => dateTime(r.time) }, { label: 'Alert', cell: (r) => <>{r.title}<small>{r.detail}</small></> }, { label: '', right: true, cell: (r) => <span className="buttons end"><TimelineButton event={{ alert: r.id }} /></span> }]} /></Card>
       <Card title="Marked as expected"><Expected rows={d.expected.map((e: any) => ({ ...e, device: id }))} done={again} /></Card>
     </>;
   }}</State>;

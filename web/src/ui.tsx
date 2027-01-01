@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { compact, dateTime, num } from './lib';
+import { compact, dateTime, num, openTimeline, type EventView } from './lib';
 
 export const Card = ({ title, note, children, wide }: { title: string; note?: ReactNode; children: ReactNode; wide?: boolean }) => (
   <section className={`card${wide ? ' wide' : ''}`}><header><h2>{title}</h2>{note && <p>{note}</p>}</header>{children}</section>
 );
+// Sits inside rows that can be chosen themselves, so it keeps its click and key press to itself.
+export const TimelineButton = ({ event }: { event: EventView }) => <button title="See everything recorded around this" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openTimeline(event); }}>Timeline</button>;
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
 
 export function State({ state, children }: { state: { data: any; error: string | null }; children: (d: any) => ReactNode }) {

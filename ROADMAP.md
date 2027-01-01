@@ -41,7 +41,7 @@ Considered and left out:
 ## 4. Bring it together
 
 - [x] Attack trends over time
-- [ ] Incident timeline: everything around one event, in order
+- [x] Incident timeline: everything around one event, in order
 - [ ] Weekly summary
 
 Left out: a risk score for each device, because it would need regular tuning.

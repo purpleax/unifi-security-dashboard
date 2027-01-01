@@ -9,6 +9,7 @@ import { listedOn, listedSeen, LISTS, REACHED } from './threatlists.ts';
 import { findPeers, PEERS } from './peers.ts';
 import { outsideScans, scanFilter } from './scans.ts';
 import { inbound } from './inbound.ts';
+import { PLACE, SPANS, timeline } from './timeline.ts';
 import { attemptFilter, trends } from './trends.ts';
 import { backfilling, liveSince, sources } from './collector.ts';
 
@@ -173,9 +174,15 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         sources: all(`SELECT f.remote_ip label, ip_owner(f.remote_ip) owner, min(f.country) country, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY 1 ORDER BY flows DESC LIMIT 10`, ...base),
         targets: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.port) ports, ${count} ${blocked} AND f.direction = 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
         outbound: all(`SELECT f.device id, ${NAME} label, group_concat(DISTINCT f.policy) policies, ${count} ${blocked} AND f.direction <> 'incoming' GROUP BY f.device ORDER BY flows DESC LIMIT 10`, ...base),
-        threats: all(`SELECT f.time, f.direction, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, coalesce(f.domain, n.domain) domain, f.country, f.port, f.policy, f.threat, f.threat_category, f.risk, f.action
+        threats: all(`SELECT f.id, f.time, f.direction, f.device, ${NAME} name, f.remote_ip ip, ip_owner(f.remote_ip) owner, listed(f.remote_ip, coalesce(f.domain, n.domain)) listed, coalesce(f.domain, n.domain) domain, f.country, f.port, f.policy, f.threat, f.threat_category, f.risk, f.action
           ${FROM} WHERE ${where} AND (f.threat IS NOT NULL OR f.risk IN ('medium', 'high')) ORDER BY f.time DESC LIMIT 200`, ...base),
       };
+    }
+    case '/api/timeline': {
+      const found = timeline(db, { flow: q.get('flow'), alert: q.get('alert'), device, ip: q.get('ip'), at: Number(q.get('at')) || undefined, day: Number(q.get('day')) || undefined, key: q.get('key') },
+        Number(pick('mins', SPANS.map(String), '15')), q.get('home') === '1', now);
+      if (!found) throw new BadRequest('This event is no longer in the history');
+      return found;
     }
     case '/api/trends': return trends(db, since, now, device);
     case '/api/flows': {
@@ -211,6 +218,8 @@ export function api(db: Db, path: string, q: URLSearchParams, now = Date.now()):
         if (!only) throw new BadRequest('Unknown attempt');
         cond.push(only.cond); p.push(...only.values);
       }
+      const place = q.get('place');
+      if (place) { cond.push(`${PLACE} = ?`); p.push(place); }
       const from = Number(q.get('from'));
       if (from) { cond.push('f.time >= ?'); p.push(from); }
       const before = Number(q.get('before'));

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ago, bytes, countryName, dateTime, num, params, useData, type Filters } from './lib';
-import { Card, Remote, State, Table } from './ui';
+import { Card, Remote, State, Table, TimelineButton } from './ui';
 
 export function Inbound({ filters, open }: { filters: Filters; open: (device: string) => void }) {
   const state = useData('/api/inbound', params(filters)), [picked, setPicked] = useState<string | null>(null);
@@ -21,7 +21,7 @@ export function Inbound({ filters, open }: { filters: Filters; open: (device: st
         <Table empty="None." rows={group.list.map((s: any) => ({ ...s, id: `${s.ip} ${s.devices[0]?.id}` }))} columns={[
           { label: 'From', cell: (r) => <Remote ip={r.ip} domain={r.domain} inferred={1} owner={r.owner} listed={r.listed} /> }, { label: 'Country', cell: (r) => countryName(r.country) }, { label: 'Reached', cell: (r) => devices(r, r.certain) },
           { label: 'Connections', right: true, cell: (r) => num(r.flows) }, { label: 'Data', right: true, cell: (r) => bytes(r.bytes) }, { label: 'Sent', right: true, cell: (r) => r.sent == null ? '–' : bytes(r.sent) },
-          { label: 'Last seen', right: true, cell: (r) => <span title={dateTime(r.last)}>{ago(r.last)}</span> }]} /></div>}
+          { label: 'Last seen', right: true, cell: (r) => <span title={dateTime(r.last)}>{ago(r.last)}</span> }, { label: '', right: true, cell: (r) => <span className="buttons end"><TimelineButton event={{ ip: r.ip, at: String(r.last) }} /></span> }]} /></div>}
     </Card>;
   }}</State>;
 }

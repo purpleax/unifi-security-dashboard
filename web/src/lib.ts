@@ -55,6 +55,13 @@ export function useData(path: string, params: Record<string, string>, ms = 30_00
 
 export interface Filters { range: string; device: string }
 // Narrows the log to the connections behind something shown elsewhere.
-export interface LogView { kind?: string; action?: string; q?: string; at?: string; dns?: string; listed?: string; scan?: string; peers?: string; attempt?: string; from?: string }
+export interface LogView { kind?: string; action?: string; q?: string; at?: string; dns?: string; listed?: string; scan?: string; peers?: string; attempt?: string; from?: string; place?: string }
+// Which event the timeline is about: one connection, an alert, or whatever a device or address was doing at a time.
+export interface EventView { flow?: string; alert?: string; device?: string; ip?: string; at?: string; day?: string; key?: string; mins?: string; home?: string }
+export const EVENT_KEYS = ['flow', 'alert', 'device', 'ip', 'at', 'day', 'key', 'mins', 'home'] as const;
+export function openTimeline(event: EventView, replace = false) {
+  const hash = `#timeline?${new URLSearchParams(Object.entries(event).filter(([, v]) => v) as [string, string][])}`;
+  if (replace) location.replace(hash); else { location.hash = hash; scrollTo(0, 0); }
+}
 export type Show = (view: LogView & { device?: string; range?: string }) => void;
 export const params = (f: Filters) => ({ range: f.range, ...(f.device && { device: f.device }) });

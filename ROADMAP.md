@@ -25,14 +25,17 @@ Later stages need to tell a known service from an unknown address.
 - [x] One device trying many others on the network (scanning)
 - [ ] Risky ports and unencrypted protocols (set aside for now)
 - [x] Devices swapping data directly with many unnamed addresses (peer-to-peer). The gateway doesn't record DNS lookups, so a general "no DNS lookup" alert would mostly be false alarms
-- [ ] Country watchlist
+- [x] Country watchlist: covered by the gateway's own Region Blocking, which stops the traffic instead of only reporting it
 
 ## 3. Watch the home
 
-- [ ] Smart devices contacting anything outside their usual services
-- [ ] Quiet hours: activity when a device should be idle
-- [ ] Alert when an important device goes offline
-- [ ] Map of which devices talk to each other
+- [ ] Alert when an important device goes offline. You choose the devices and how long each may be away, since some battery devices only connect once a day. Keeps a record of when each one left and returned
+- [ ] Smart devices contacting anything outside their usual services. Learns the network owners each device uses over two weeks, then alerts once for each new one. Only for single-purpose devices such as cameras, hubs and appliances, because phones and computers contact new places every day
+
+Considered and left out:
+
+- Quiet hours: most smart devices are active around the clock, and the Behaviour page already learns each device's usual hours
+- Map of which devices talk to each other: traffic inside one network doesn't pass through the gateway, so there is nothing to draw. Worth another look if smart devices are moved to a network of their own
 
 ## 4. Bring it together
 
